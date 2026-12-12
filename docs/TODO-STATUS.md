@@ -1,6 +1,16 @@
 # Elliott Vision – Umsetzungsstatus der zentralen To-do-Liste
 
-Stand: Entwicklungsbranch vom 16. Oktober 2026 (Basis 0.4.1+7)
+Stand 12. Dezember 2026 · 0.5.0+8 auf Basis von `914d95d`
+
+## EV-017 und EV-020
+
+- EV-017 bewertet Herkunft, Kursalter, Abrufzeit, reguläres Handelsfenster,
+  Wechselkurs und Ersatzwerte. Die [Quellendokumentation](DATENQUELLEN.md)
+  enthält die Kriterien, Live-Stichproben und den historischen AAPL-Abgleich.
+- EV-020 vergleicht geeignete Kursstände je Chart. Acht Ereignisarten,
+  einstellbare Schwellen und Mindestabstände, lokaler Verlauf und optionale
+  Android-Meldungen sind in die App integriert. Die automatische Prüfung läuft
+  im Vordergrund. [Bedienung](../README.md#chart-hinweise)
 
 ## Umgesetzt: Analyse-Reiter für Elliott-Wellen und Price Action
 
@@ -97,8 +107,9 @@ In regulärer Analyse und Testbereich umgesetzt; Geräteabnahme steht aus.
 
 - Workflow `android-test-signed` für Test-APKs mit fester Signatur und steigender
   Buildnummer. Der passende Keystore muss in Codemagic hinterlegt werden.
-- CSV-Vergleichswerkzeug für unabhängige Referenzdaten, einschließlich Tests.
-  Ein tatsächlich unabhängiger Datensatz muss noch bereitgestellt werden.
+- Der CSV-Vergleich wurde mit zehn AAPL-Handelstagen erprobt. Eine umfassende
+  Referenzreihe für alle Datenquellen bleibt für die Produktionsfreigabe offen.
+- Geräteabnahme der Android-Berechtigung, Zustellung und Navigation bei Kaltstart.
 - Anleitung und konkrete Freigabeschritte: [Test-Signierung und Freigabe](TEST-SIGNIERUNG-UND-FREIGABE.md).
 - Android-Prüfung: längeres Ablesen mit Richtungswechsel, Zoom/Pan/Scrollen,
   Zeitraum- und Reiterwechsel, OHLC-Anzeige und Installation eines Folgeupdates.

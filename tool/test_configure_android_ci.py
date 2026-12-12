@@ -10,6 +10,36 @@ import configure_android_ci
 
 
 class ConfigureAndroidCiTest(unittest.TestCase):
+    def test_installs_chart_alerts_once_without_background_services(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            main = Path(directory)
+            manifest = main / "AndroidManifest.xml"
+            manifest.write_text(
+                '<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n'
+                '    <application android:label="elliott_vision" />\n</manifest>',
+                encoding="utf-8",
+            )
+            package = main / "kotlin/de/elliottvision/elliott_vision"
+            package.mkdir(parents=True)
+            activity = package / "MainActivity.kt"
+            activity.write_text(
+                "package de.elliottvision.elliott_vision\n\n"
+                "import io.flutter.embedding.android.FlutterActivity\n\n"
+                "class MainActivity : FlutterActivity()\n",
+                encoding="utf-8",
+            )
+            with patch.object(configure_android_ci, "MANIFEST", manifest):
+                for _ in range(2):
+                    configure_android_ci.configure_manifest()
+                    configure_android_ci.configure_chart_alerts()
+            text = manifest.read_text(encoding="utf-8")
+            self.assertEqual(text.count("android.permission.POST_NOTIFICATIONS"), 1)
+            self.assertEqual(text.count("android.permission.INTERNET"), 1)
+            self.assertNotIn("<service", text)
+            self.assertIn("class MainActivity : ChartAlertActivity()", activity.read_text())
+            self.assertTrue((package / "ChartAlertActivity.kt").is_file())
+            self.assertTrue((main / "res/drawable/ic_chart_alert.xml").is_file())
+
     def test_fixed_debug_signing_is_idempotent_and_upgrades_existing_config(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             gradle = Path(directory) / "build.gradle.kts"

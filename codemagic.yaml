@@ -24,10 +24,14 @@ definitions:
           codemagic.yaml \
           lib/main.dart \
           lib/elliott_vision.dart \
+          lib/src/alert_screens.dart \
           lib/src/analysis_engine.dart \
           lib/src/app.dart \
           lib/src/app_state.dart \
           lib/src/chart.dart \
+          lib/src/chart_alerts.dart \
+          lib/src/device_alerts.dart \
+          lib/src/quote_quality.dart \
           lib/src/demo_data.dart \
           lib/src/formatters.dart \
           lib/src/knowledge_data.dart \
@@ -35,14 +39,20 @@ definitions:
           lib/src/live_market_data.dart \
           lib/src/models.dart \
           lib/src/screens.dart \
+          test/alert_integration_test.dart \
           test/analysis_engine_test.dart \
           test/app_state_test.dart \
+          test/chart_alerts_test.dart \
+          test/device_alerts_test.dart \
           test/durable_store_test.dart \
           test/knowledge_data_test.dart \
           test/live_market_data_test.dart \
           test/models_test.dart \
+          test/quote_quality_test.dart \
           test/widget_test.dart \
           tool/configure_android_ci.py \
+          tool/android/ChartAlertActivity.kt \
+          tool/android/ic_chart_alert.xml \
           tool/test_configure_android_ci.py
         do
           if [ ! -s "$file" ]; then

@@ -52,6 +52,16 @@ void main() {
     expect(instrument.euroPrice, 104);
     expect(instrument.fxRate, 1);
     expect(instrument.dataTimestamp, now);
+    expect(instrument.quoteInfo.origin, QuoteOrigin.krakenTrade);
+    expect(assessQuote(instrument, now).allowsAlerts, isTrue);
+    expect(
+        assessQuote(instrument, now.add(const Duration(minutes: 5)))
+            .allowsAlerts,
+        isTrue);
+    expect(
+        assessQuote(instrument, now.add(const Duration(minutes: 6)))
+            .allowsAlerts,
+        isFalse);
     expect(instrument.candlesEuro, hasLength(4));
     expect(instrument.candleInterval, '1wk');
     expect(instrument.athEuro, 113);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'alert_screens.dart';
 import 'app.dart';
 import 'app_state.dart';
 import 'chart.dart';
@@ -9,6 +10,7 @@ import 'formatters.dart';
 import 'knowledge_data.dart';
 import 'knowledge_card.dart';
 import 'models.dart';
+import 'quote_quality.dart';
 import 'test_screen.dart';
 import 'price_action.dart';
 import 'scenario_details.dart';
@@ -452,6 +454,7 @@ class HistoryScreen extends StatelessWidget {
           const _ScreenHeader(
             eyebrow: 'SNAPSHOTS',
             title: 'Historie',
+            action: AlertHistoryButton(),
             subtitle:
                 'Gespeicherte Analysen bleiben mit ihrem damaligen Datenstand erhalten.',
           ),
@@ -676,10 +679,23 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final state = AppScope.of(context);
     if (_analysis != null) {
+      final latest = state.instrumentById(_instrument.id);
+      if (latest != null &&
+          latest.defaultVenue == _venue &&
+          latest.timeframe == _timeframe &&
+          (latest.dataTimestamp.isAfter(_instrument.dataTimestamp) ||
+              (latest.isLive && !_instrument.isLive &&
+                  latest.dataTimestamp.isAtSameMomentAs(_instrument.dataTimestamp)))) {
+        final updated = state.analyze(latest);
+        _visibleScenarioIds = _retainedVisibleIds(updated);
+        _instrument = latest;
+        _analysis = updated;
+      }
       return;
     }
-    _analysis = AppScope.of(context).analyze(_instrument);
+    _analysis = state.analyze(_instrument);
     _visibleScenarioIds =
         chartScenarios(_analysis!).map((scenario) => scenario.id).toSet();
   }
@@ -815,6 +831,15 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         title: Text(instrument.ticker),
         actions: [
           IconButton(
+            tooltip: 'Chart-Hinweise einstellen',
+            onPressed: _isLoadingSeries
+                ? null
+                : () => openAlertSettings(context, instrument),
+            icon: Icon(state.alertSettings(instrument.id).types.isEmpty
+                ? Icons.notifications_outlined
+                : Icons.notifications_active_rounded),
+          ),
+          IconButton(
             tooltip: state.isFavorite(instrument.id)
                 ? 'Aus Favoriten entfernen'
                 : 'Zu Favoriten hinzufügen',
@@ -944,9 +969,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                   setState(() => _priceAction = selection.single),
             ),
             const SizedBox(height: 18),
-            if (_priceAction)
-              PriceActionPanel(instrument: instrument, analysis: analysis)
-            else ...[
+            if (_priceAction) ...[
+              PriceActionPanel(instrument: instrument, analysis: analysis),
+              const SizedBox(height: 18),
+              _MarketDataDetails(instrument: instrument, analysis: analysis),
+            ] else ...[
               Stack(
                 children: [
                   ScenarioFocusChart(
@@ -1080,7 +1107,8 @@ class SnapshotScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final snapshotInstrument = snapshot.instrumentSnapshot ?? instrument;
+    final snapshotInstrument =
+        (snapshot.instrumentSnapshot ?? instrument).copyWith(isLive: false);
     final visibleIds =
         chartScenarios(snapshot).map((scenario) => scenario.id).toSet();
     return Scaffold(
@@ -1313,7 +1341,7 @@ class _BrandHeader extends StatelessWidget {
             ),
           ),
         ),
-        const _Pill(text: 'BETA · LIVE', color: AppPalette.lime),
+        const AlertHistoryButton(),
       ],
     );
   }
@@ -1893,14 +1921,44 @@ class _MiniMetric extends StatelessWidget {
   }
 }
 
-class _MarketDataDetails extends StatelessWidget {
+class _MarketDataDetails extends StatefulWidget {
   const _MarketDataDetails({required this.instrument, required this.analysis});
 
   final Instrument instrument;
   final AnalysisResult analysis;
 
   @override
+  State<_MarketDataDetails> createState() => _MarketDataDetailsState();
+}
+
+class _MarketDataDetailsState extends State<_MarketDataDetails> {
+  late final Timer _clock;
+
+  @override
+  void initState() {
+    super.initState();
+    _clock = Timer.periodic(const Duration(minutes: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _clock.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final instrument = widget.instrument;
+    final analysis = widget.analysis;
+    final quality = assessQuote(instrument, DateTime.now());
+    final info = instrument.quoteInfo;
+    final open = info.marketOpen;
+    final close = info.marketClose;
+    final session = instrument.assetType == AssetType.crypto
+        ? instrument.assetType.tradingHours
+        : open != null && close != null && open.isBefore(close)
+            ? '${dateTimeText(open)} bis ${dateTimeText(close)} (Ortszeit des Geräts)'
+            : 'Reguläre Sitzung unbekannt';
     return _SurfaceCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1914,10 +1972,20 @@ class _MarketDataDetails extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
+          _DetailRow(label: 'Kursqualität', value: quality.label),
+          _DetailRow(label: 'Einordnung', value: quality.reason),
+          _DetailRow(
+            label: 'Chart-Hinweise',
+            value: quality.allowsAlerts
+                ? 'Kurs für Hinweise geeignet'
+                : 'Für diesen Datenstand ausgesetzt',
+          ),
           _DetailRow(
             label: 'Datenstand',
             value: dateTimeText(analysis.dataTimestamp),
           ),
+          if (info.fetchedAt != null)
+            _DetailRow(label: 'Abgerufen', value: dateTimeText(info.fetchedAt!)),
           _DetailRow(
             label: 'Originalkurs',
             value:
@@ -1926,16 +1994,27 @@ class _MarketDataDetails extends StatelessWidget {
           _DetailRow(label: 'Datenquelle', value: instrument.dataSource),
           _DetailRow(
               label: 'Kerzenintervall', value: instrument.candleInterval),
-          if (instrument.originalCurrency != 'EUR')
+          if (instrument.originalCurrency != 'EUR') ...[
+            _DetailRow(
+              label: 'Umrechnung',
+              value: '1 ${instrument.originalCurrency} = ${number(instrument.fxRate, digits: 6)} EUR',
+            ),
+            _DetailRow(
+              label: 'Devisenkurs',
+              value: info.origin == QuoteOrigin.unknown
+                  ? 'Quelle und Zeitpunkt ungeprüft'
+                  : 'Yahoo Finance · ${info.fxTimestamp == null ? 'Zeitpunkt unbekannt' : dateTimeText(info.fxTimestamp!)}',
+            ),
             const _DetailRow(
                 label: 'Euro-Historie',
                 value:
-                    'Mit aktuellem Umrechnungskurs angenähert; keine historischen FX-Tageskurse.'),
+                    'Die gesamte Historie verwendet denselben Wechselkurs.'),
+          ],
           _DetailRow(label: 'Verzögerung', value: instrument.dataDelay),
           _DetailRow(label: 'Asset-Typ', value: instrument.assetType.label),
           _DetailRow(
             label: 'Handelszeit',
-            value: instrument.assetType.tradingHours,
+            value: session,
           ),
           _DetailRow(label: 'Zeitraum', value: analysis.timeframe.label),
           _DetailRow(label: 'Allzeithoch', value: euro(instrument.athEuro)),

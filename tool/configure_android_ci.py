@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from pathlib import Path
 
 
@@ -34,12 +35,30 @@ def configure_manifest() -> None:
         text,
         count=1,
     )
-    permission = (
-        '    <uses-permission android:name="android.permission.INTERNET" />'
-    )
-    if "android.permission.INTERNET" not in text:
-        text = re.sub(r"(<manifest[^>]*>)", rf"\1\n{permission}", text, count=1)
+    for name in ("INTERNET", "POST_NOTIFICATIONS"):
+        permission = f'    <uses-permission android:name="android.permission.{name}" />'
+        if f"android.permission.{name}" not in text:
+            text = re.sub(r"(<manifest[^>]*>)", rf"\1\n{permission}", text, count=1)
     MANIFEST.write_text(text, encoding="utf-8")
+
+
+def configure_chart_alerts() -> None:
+    main = MANIFEST.parent
+    package = main / "kotlin/de/elliottvision/elliott_vision"
+    activity = package / "MainActivity.kt"
+    text = activity.read_text(encoding="utf-8")
+    original = "class MainActivity : FlutterActivity()"
+    configured = "class MainActivity : ChartAlertActivity()"
+    if original not in text and configured not in text:
+        raise RuntimeError("Die Android-Startaktivität hat eine unbekannte Basisklasse.")
+    text = text.replace(original, configured)
+    text = text.replace("import io.flutter.embedding.android.FlutterActivity\n\n", "")
+    assets = ROOT / "tool/android"
+    drawable = main / "res/drawable"
+    drawable.mkdir(exist_ok=True, parents=True)
+    shutil.copyfile(assets / "ChartAlertActivity.kt", package / "ChartAlertActivity.kt")
+    shutil.copyfile(assets / "ic_chart_alert.xml", drawable / "ic_chart_alert.xml")
+    activity.write_text(text, encoding="utf-8")
 
 
 def write_key_properties() -> bool:
@@ -141,6 +160,7 @@ def main() -> None:
     if not MANIFEST.exists() or not GRADLE.exists():
         raise RuntimeError("Android-Projekt fehlt; zuerst flutter create ausfuehren")
     configure_manifest()
+    configure_chart_alerts()
     signed = write_key_properties()
     configure_gradle()
     mode = "Release-Signierung aktiv" if signed else "Debug-Signierung aktiv"

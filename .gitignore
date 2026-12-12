@@ -1,0 +1,7 @@
+.dart_tool/
+.flutter-plugins*
+build/
+/android/
+__pycache__/
+*.jks
+*.keystore

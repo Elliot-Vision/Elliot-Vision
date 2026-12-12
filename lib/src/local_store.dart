@@ -11,6 +11,8 @@ abstract class LocalStore {
   Future<List<Instrument>> loadInstruments();
   Future<List<Holding>> loadHoldings();
   Future<List<AnalysisResult>> loadHistory();
+  Future<Map<String, Object?>> loadAlerts();
+  Future<void> saveAlerts(Map<String, Object?> data);
   Future<void> saveFavorites(Set<String> ids);
   Future<void> saveInstruments(List<Instrument> instruments);
   Future<void> saveHoldings(List<Holding> holdings);
@@ -22,8 +24,28 @@ class SharedPreferencesLocalStore implements LocalStore {
   static const _instrumentsKey = 'instruments.v2';
   static const _holdingsKey = 'holdings.v1';
   static const _historyKey = 'history.v1';
+  static const _alertsKey = 'chartAlerts.v1';
 
   Future<SharedPreferences> get _preferences => SharedPreferences.getInstance();
+
+  @override
+  Future<Map<String, Object?>> loadAlerts() async {
+    final raw = (await _preferences).getString(_alertsKey);
+    if (raw == null) return {};
+    try {
+      final decoded = jsonDecode(raw);
+      return decoded is Map<String, Object?> ? decoded : {};
+    } on FormatException {
+      return {};
+    }
+  }
+
+  @override
+  Future<void> saveAlerts(Map<String, Object?> data) async {
+    if (!await (await _preferences).setString(_alertsKey, jsonEncode(data))) {
+      throw const FileSystemException('Hinweise konnten nicht gespeichert werden.');
+    }
+  }
 
   @override
   Future<Set<String>> loadFavorites() async {
@@ -170,6 +192,7 @@ class DurableLocalStore implements LocalStore {
     }
     _data = <String, Object?>{
       'schemaVersion': schemaVersion,
+      'chartAlerts': await _legacy.loadAlerts(),
       'favorites': (await _legacy.loadFavorites()).toList()..sort(),
       'instruments': (await _legacy.loadInstruments())
           .map((value) => value.toJson())
@@ -199,14 +222,19 @@ class DurableLocalStore implements LocalStore {
     }
   }
 
-  Future<void> _scheduleWrite() {
-    final payload = jsonEncode(<String, Object?>{
-      ..._data,
-      'schemaVersion': schemaVersion,
+  Future<void> _scheduleWrite({Map<String, Object?>? alerts}) {
+    final snapshot = Map<String, Object?>.of(_data);
+    _writeQueue = _writeQueue.catchError((Object _) {}).then((_) async {
+      // Only a successful write advances the comparison basis. Concurrent
+      // portfolio writes must carry forward the last committed alert book.
+      final payload = jsonEncode(<String, Object?>{
+        ...snapshot,
+        'schemaVersion': schemaVersion,
+        'chartAlerts': alerts ?? _data['chartAlerts'] ?? {},
+      });
+      await _writeAtomically(payload);
+      if (alerts != null) _data['chartAlerts'] = alerts;
     });
-    _writeQueue = _writeQueue
-        .catchError((Object _) {})
-        .then((_) => _writeAtomically(payload));
     return _writeQueue;
   }
 
@@ -239,6 +267,17 @@ class DurableLocalStore implements LocalStore {
   List<Object?> _list(String key) {
     final value = _data[key];
     return value is List<Object?> ? value : const <Object?>[];
+  }
+
+  @override
+  Future<Map<String, Object?>> loadAlerts() async {
+    final value = _data['chartAlerts'];
+    return value is Map<String, Object?> ? value : {};
+  }
+
+  @override
+  Future<void> saveAlerts(Map<String, Object?> data) {
+    return _scheduleWrite(alerts: data);
   }
 
   @override

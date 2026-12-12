@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'alert_screens.dart';
 import 'app_state.dart';
 import 'screens.dart';
 
@@ -96,7 +97,7 @@ class ElliottVisionApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const HomeShell(),
+        home: const AlertHost(child: HomeShell()),
       ),
     );
   }

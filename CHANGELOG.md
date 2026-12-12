@@ -1,3 +1,12 @@
+# 0.5.0+8 – 12. Dezember 2026
+
+- EV-017 bewertet Herkunft und Alter von Kursen, Börsensitzung, FX-Zeitpunkt
+  und Ersatzwerte. Die [Quellendokumentation](docs/DATENQUELLEN.md) beschreibt
+  Grenzwerte und Stichproben.
+- EV-020 ergänzt konfigurierbare Chart-Hinweise, einen lokalen Verlauf mit
+  Chart-Navigation und optionale Android-Benachrichtigungen. Bei geöffneter
+  App werden aktive Instrumente alle fünf Minuten aktualisiert.
+
 # Unveröffentlicht – EV-018 / EV-019
 
 - Wissensdatenbank als aufklappbare Überschriftenliste: alle 47 Einträge mit vertiefter Erklärung, Beispiel und Grenzen; vollständige Texte bleiben durchsuchbar.

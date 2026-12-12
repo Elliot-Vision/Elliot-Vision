@@ -155,6 +155,57 @@ class PricePoint {
       );
 }
 
+enum QuoteOrigin { unknown, yahooQuote, yahooClose, krakenTrade }
+
+/// Provider timestamps are independent of when the device fetched the data.
+class QuoteInfo {
+  const QuoteInfo({
+    this.origin = QuoteOrigin.unknown,
+    this.fetchedAt,
+    this.fxTimestamp,
+    this.marketOpen,
+    this.marketClose,
+    this.reportedDelay,
+  });
+
+  final QuoteOrigin origin;
+  final DateTime? fetchedAt;
+  final DateTime? fxTimestamp;
+  final DateTime? marketOpen;
+  final DateTime? marketClose;
+  final bool? reportedDelay;
+
+  Map<String, Object?> toJson() => {
+        'origin': origin.name,
+        'fetchedAt': fetchedAt?.toUtc().toIso8601String(),
+        'fxTimestamp': fxTimestamp?.toUtc().toIso8601String(),
+        'marketOpen': marketOpen?.toUtc().toIso8601String(),
+        'marketClose': marketClose?.toUtc().toIso8601String(),
+        'reportedDelay': reportedDelay,
+      };
+
+  factory QuoteInfo.fromJson(Object? value) {
+    if (value is! Map) return const QuoteInfo();
+    DateTime? readTime(String key) {
+      final time = value[key];
+      return time is String ? DateTime.tryParse(time)?.toUtc() : null;
+    }
+
+    final delay = value['reportedDelay'];
+    return QuoteInfo(
+      origin: QuoteOrigin.values
+              .where((origin) => origin.name == value['origin'])
+              .firstOrNull ??
+          QuoteOrigin.unknown,
+      fetchedAt: readTime('fetchedAt'),
+      fxTimestamp: readTime('fxTimestamp'),
+      marketOpen: readTime('marketOpen'),
+      marketClose: readTime('marketClose'),
+      reportedDelay: delay is bool ? delay : null,
+    );
+  }
+}
+
 class Instrument {
   const Instrument({
     required this.id,
@@ -180,6 +231,7 @@ class Instrument {
     this.dataDelay = 'Gespeicherter Kursstand',
     this.dataInterval = '',
     this.isLive = false,
+    this.quoteInfo = const QuoteInfo(),
   });
 
   final String id;
@@ -210,6 +262,7 @@ class Instrument {
   String get candleInterval =>
       dataInterval.isEmpty ? timeframe.interval : dataInterval;
   final bool isLive;
+  final QuoteInfo quoteInfo;
 
   String get selectedSymbol => venueSymbols[defaultVenue] ?? ticker;
 
@@ -285,6 +338,7 @@ class Instrument {
     String? dataDelay,
     String? dataInterval,
     bool? isLive,
+    QuoteInfo? quoteInfo,
   }) =>
       Instrument(
         id: id,
@@ -310,6 +364,7 @@ class Instrument {
         dataDelay: dataDelay ?? this.dataDelay,
         dataInterval: dataInterval ?? this.dataInterval,
         isLive: isLive ?? this.isLive,
+        quoteInfo: quoteInfo ?? this.quoteInfo,
       );
 
   Map<String, Object?> toJson() => {
@@ -337,6 +392,7 @@ class Instrument {
         'dataDelay': dataDelay,
         'dataInterval': dataInterval,
         'isLive': isLive,
+        'quoteInfo': quoteInfo.toJson(),
       };
 
   factory Instrument.fromJson(Map<String, Object?> json) {
@@ -384,6 +440,7 @@ class Instrument {
       dataDelay: (json['dataDelay'] as String?) ?? 'Gespeicherter Kursstand',
       dataInterval: (json['dataInterval'] as String?) ?? '',
       isLive: (json['isLive'] as bool?) ?? false,
+      quoteInfo: QuoteInfo.fromJson(json['quoteInfo']),
     );
   }
 }

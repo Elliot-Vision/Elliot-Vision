@@ -147,6 +147,8 @@ class KrakenMarketData {
     if (stamp.isAfter(timestamps.last)) {
       history.add(price);
       timestamps.add(stamp);
+    } else {
+      history[history.length - 1] = price;
     }
     final symbol = 'KRAKEN:$pair';
     return Instrument(
@@ -173,9 +175,12 @@ class KrakenMarketData {
         timeframe: timeframe,
         dataInterval: interval == 10080 ? '1wk' : timeframe.interval,
         dataSource: 'Kraken Spot · ${coin.key}/EUR · öffentliche Börsendaten',
-        dataDelay:
-            'REST-Abruf; Zeitpunkt des letzten gemeldeten Trades. Letzte Kerze läuft. '
-            'Extremwerte: verfügbare Wochenhistorie, maximal 720 Kerzen.',
+        quoteInfo: QuoteInfo(
+          origin: QuoteOrigin.krakenTrade,
+          fetchedAt: now().toUtc(),
+        ),
+        dataDelay: 'Letzter gemeldeter Trade. Übertragungsverzug unbekannt. '
+            'Die letzte Kerze läuft noch. Extremwerte aus der verfügbaren Wochenhistorie.',
         isLive: true);
   }
 }

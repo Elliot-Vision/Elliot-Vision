@@ -1,7 +1,7 @@
 name: elliott_vision
 description: Elliott-Wellen-Szenarien transparent vergleichen.
 publish_to: "none"
-version: 0.4.1+7
+version: 0.5.0+8
 
 environment:
   sdk: ">=3.3.0 <4.0.0"

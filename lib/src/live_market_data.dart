@@ -44,11 +44,11 @@ class LiveMarketDataRepository implements MarketDataRepository {
   final Duration fxCacheTtl;
   final Map<String, Instrument> _instruments = {};
   final Map<String, _FxRateCacheEntry> _fxRates = {};
-  final Map<String, Future<double>> _fxRequests = {};
+  final Map<String, Future<_FxRateCacheEntry>> _fxRequests = {};
 
   static const _headers = <String, String>{
     'Accept': 'application/json',
-    'User-Agent': 'ElliottVision/0.4.1 (Android; personal beta)',
+    'User-Agent': 'ElliottVision/0.5.0 (Android; personal beta)',
   };
 
   @override
@@ -87,6 +87,7 @@ class LiveMarketDataRepository implements MarketDataRepository {
       _instruments[instrument.id] = instrument.copyWith(
         venues: symbols.keys.toList(growable: false),
         venueSymbols: symbols,
+        isLive: false,
       );
     }
   }
@@ -197,6 +198,7 @@ class LiveMarketDataRepository implements MarketDataRepository {
 
   @override
   Future<Instrument> refresh(Instrument instrument) async {
+    final initial = _instruments[instrument.id];
     final candidate = _QuoteCandidate(
       symbol: instrument.selectedSymbol,
       name: instrument.name,
@@ -216,6 +218,15 @@ class LiveMarketDataRepository implements MarketDataRepository {
       venues: instrument.venues,
       venueSymbols: instrument.venueSymbols,
     );
+    // A scheduled refresh may finish after a chart or venue change.
+    final latest = _instruments[instrument.id];
+    if (latest != null && latest != initial &&
+        (latest.timeframe != refreshed.timeframe ||
+         latest.selectedSymbol != refreshed.selectedSymbol ||
+         latest.defaultVenue != refreshed.defaultVenue ||
+         latest.dataTimestamp.isAfter(refreshed.dataTimestamp))) {
+      return latest;
+    }
     _instruments[refreshed.id] = refreshed;
     return refreshed;
   }
@@ -507,12 +518,19 @@ class LiveMarketDataRepository implements MarketDataRepository {
     }
     final result = _asMap(rawResults.first);
     final meta = _asMap(result['meta']);
-    final rawCurrency = (meta['currency'] as String?) ?? 'EUR';
+    final fetchedAt = _now().toUtc();
+    final rawCurrency = (meta['currency'] as String?)?.trim();
+    if (rawCurrency == null ||
+        !RegExp(r'^[A-Za-z]{3}$').hasMatch(rawCurrency)) {
+      throw MarketDataException('Kurswährung für ${candidate.symbol} fehlt.');
+    }
+    _checkSymbol(meta, candidate.symbol);
     final currencyInfo = _currencyInfo(rawCurrency);
-    final fxRate = await _eurRate(
+    final fx = await _eurRate(
       currencyInfo.currency,
       forceRefresh: refreshFx,
     );
+    final fxRate = fx.rate;
     final conversion = currencyInfo.unitScale * fxRate;
 
     final indicators = _asMap(result['indicators']);
@@ -525,12 +543,9 @@ class LiveMarketDataRepository implements MarketDataRepository {
       throw MarketDataException(
           'Keine datierten Kurswerte fuer ${candidate.symbol}.');
     }
-    final rawTime = meta['regularMarketTime'];
+    final quoteTime = _unixTime(meta['regularMarketTime']);
     final rawQuote = meta['regularMarketPrice'];
-    final hasQuoteTime = rawTime is num &&
-        rawTime.isFinite &&
-        rawTime > 0 &&
-        rawTime < 8640000000000 &&
+    final hasQuoteTime = quoteTime != null &&
         rawQuote is num &&
         rawQuote.isFinite &&
         rawQuote > 0;
@@ -539,16 +554,19 @@ class LiveMarketDataRepository implements MarketDataRepository {
     if (!marketPrice.isFinite || marketPrice <= 0) {
       throw MarketDataException('Ungültiger Kurs fuer ${candidate.symbol}.');
     }
-    final timestamp = hasQuoteTime
-        ? DateTime.fromMillisecondsSinceEpoch(
-            rawTime.toInt() * 1000,
-            isUtc: true,
-          )
-        : points.last.timestamp;
+    final timestamp = hasQuoteTime ? quoteTime : points.last.timestamp;
     final history = points.map((point) => point.euro).toList();
     final historyTimestamps = points.map((point) => point.timestamp).toList();
     final extremes = _extractExtremes(result, conversion: conversion);
     final currentEuro = marketPrice * conversion;
+    if (!currentEuro.isFinite ||
+        currentEuro <= 0 ||
+        timestamp.isAfter(fetchedAt.add(const Duration(minutes: 1))) ||
+        points.last.timestamp
+            .isAfter(fetchedAt.add(const Duration(minutes: 1)))) {
+      throw MarketDataException(
+          'Unplausible Kursdaten für ${candidate.symbol}.');
+    }
     if (timestamp.isAfter(historyTimestamps.last)) {
       history.add(currentEuro);
       historyTimestamps.add(timestamp);
@@ -564,6 +582,11 @@ class LiveMarketDataRepository implements MarketDataRepository {
     final venueSymbols = <String, String>{venue: candidate.symbol};
     final closeHigh = history.reduce(math.max);
     final closeLow = history.reduce(math.min);
+    final periods = _asMap(meta['currentTradingPeriod']);
+    final regular = _asMap(periods['regular']);
+    final delay = meta['exchangeDataDelayedBy'];
+    final reportedDelay =
+        delay is num && delay.isFinite && delay >= 0 ? delay > 0 : null;
 
     return Instrument(
       id: candidate.idOverride ?? candidate.symbol.toLowerCase(),
@@ -587,8 +610,16 @@ class LiveMarketDataRepository implements MarketDataRepository {
       timeframe: timeframe,
       dataSource: 'Yahoo Finance · $venue · ${candidate.symbol}',
       dataDelay: hasQuoteTime
-          ? _dataDelayText(meta, candidate.assetType)
+          ? _dataDelayText(reportedDelay)
           : 'Letzter gültiger Chartwert; aktueller Kurs oder Kurszeitpunkt fehlt beim Anbieter.',
+      quoteInfo: QuoteInfo(
+        origin: hasQuoteTime ? QuoteOrigin.yahooQuote : QuoteOrigin.yahooClose,
+        fetchedAt: fetchedAt,
+        fxTimestamp: fx.timestamp,
+        marketOpen: _unixTime(regular['start']),
+        marketClose: _unixTime(regular['end']),
+        reportedDelay: reportedDelay,
+      ),
       isLive: true,
     );
   }
@@ -796,18 +827,18 @@ class LiveMarketDataRepository implements MarketDataRepository {
         .toList();
   }
 
-  Future<double> _eurRate(
+  Future<_FxRateCacheEntry> _eurRate(
     String currency, {
     bool forceRefresh = false,
   }) async {
     if (currency == 'EUR') {
-      return 1;
+      return _FxRateCacheEntry(rate: 1, loadedAt: _now());
     }
     final cached = _fxRates[currency];
     if (!forceRefresh &&
         cached != null &&
         _now().difference(cached.loadedAt) < fxCacheTtl) {
-      return cached.rate;
+      return cached;
     }
 
     final pending = _fxRequests[currency];
@@ -818,12 +849,9 @@ class LiveMarketDataRepository implements MarketDataRepository {
     final request = _fetchEurRate(currency);
     _fxRequests[currency] = request;
     try {
-      final rate = await request;
-      _fxRates[currency] = _FxRateCacheEntry(
-        rate: rate,
-        loadedAt: _now(),
-      );
-      return rate;
+      final quote = await request;
+      _fxRates[currency] = quote;
+      return quote;
     } finally {
       if (identical(_fxRequests[currency], request)) {
         _fxRequests.remove(currency);
@@ -831,7 +859,7 @@ class LiveMarketDataRepository implements MarketDataRepository {
     }
   }
 
-  Future<double> _fetchEurRate(String currency) async {
+  Future<_FxRateCacheEntry> _fetchEurRate(String currency) async {
     final symbol = '${currency}EUR=X';
     final uri = Uri.https(
       'query1.finance.yahoo.com',
@@ -852,15 +880,48 @@ class LiveMarketDataRepository implements MarketDataRepository {
     }
     final result = _asMap(results.first);
     final meta = _asMap(result['meta']);
+    // Yahoo normalizes the USD/EUR request to EUR=X in its response.
+    if (currency != 'USD' || meta['symbol'] != 'EUR=X') {
+      _checkSymbol(meta, symbol);
+    }
+    if (meta['currency'] != null && meta['currency'] != 'EUR') {
+      throw MarketDataException('Unerwartete Zielwährung für $symbol.');
+    }
     final price = (meta['regularMarketPrice'] as num?)?.toDouble();
     if (price != null && price.isFinite && price > 0) {
-      return price;
+      return _FxRateCacheEntry(
+        rate: price,
+        timestamp: _unixTime(meta['regularMarketTime']),
+        loadedAt: _now(),
+      );
     }
     final closes = _extractCloses(_asMap(result['indicators']));
     if (closes.isEmpty) {
       throw MarketDataException('EUR-Umrechnung fuer $currency fehlt.');
     }
-    return closes.last;
+    // A daily close is usable for display only. It has no confirmed trade time.
+    return _FxRateCacheEntry(rate: closes.last, loadedAt: _now());
+  }
+
+  static DateTime? _unixTime(Object? seconds) {
+    if (seconds is! num ||
+        !seconds.isFinite ||
+        seconds <= 0 ||
+        seconds >= 8640000000000) {
+      return null;
+    }
+    return DateTime.fromMillisecondsSinceEpoch(
+      seconds.toInt() * 1000,
+      isUtc: true,
+    );
+  }
+
+  static void _checkSymbol(Map<String, Object?> meta, String expected) {
+    final symbol = meta['symbol'];
+    if (symbol != null &&
+        symbol.toString().toUpperCase() != expected.toUpperCase()) {
+      throw MarketDataException('Abweichendes Kurssymbol für $expected.');
+    }
   }
 
   static Map<String, Object?> _asMap(Object? value) {
@@ -927,19 +988,11 @@ class LiveMarketDataRepository implements MarketDataRepository {
         : AssetType.stock;
   }
 
-  static String _dataDelayText(
-    Map<String, Object?> meta,
-    AssetType assetType,
-  ) {
-    if (assetType == AssetType.crypto) {
-      return '24/7-Markt; Datenstand laut Anbieter';
-    }
-    final seconds = (meta['exchangeDataDelayedBy'] as num?)?.toInt() ?? 0;
-    if (seconds <= 0) {
-      return 'Datenstand laut Anbieter; Echtzeitstatus nicht garantiert';
-    }
-    return 'Verzögert laut Anbieter; genaue Verzögerung nicht bestätigt. Kurszeitpunkt beachten.';
-  }
+  static String _dataDelayText(bool? delayed) => switch (delayed) {
+        true => 'Anbieter meldet eine Verzögerung. Dauer unbekannt.',
+        false => 'Kein Verzug gemeldet. Echtzeitstatus unbestätigt.',
+        null => 'Verzögerung unbekannt. Kurszeitpunkt beachten.',
+      };
 
   static List<_QuoteCandidate> _deduplicate(
     Iterable<_QuoteCandidate> candidates,
@@ -1052,10 +1105,12 @@ class _FxRateCacheEntry {
   const _FxRateCacheEntry({
     required this.rate,
     required this.loadedAt,
+    this.timestamp,
   });
 
   final double rate;
   final DateTime loadedAt;
+  final DateTime? timestamp;
 }
 
 class _CurrencyInfo {

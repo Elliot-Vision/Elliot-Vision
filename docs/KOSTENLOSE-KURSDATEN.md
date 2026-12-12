@@ -17,7 +17,8 @@ heimlich zu einer anderen Börse; der bisherige Datenstand bleibt erhalten.
 - Preis und Zeitstempel stammen aus dem letzten gemeldeten Trade.
 - Direkte Euro-Kerzen; keine USD/EUR-Näherung für diese Paare.
 - Kurze Zeiträume: 5m, 30m oder 1d; lange Zeiträume: 1wk, auch bei 5 Jahren/Max.
-- Kraken liefert höchstens 720 OHLC-Einträge. Max und Extremwerte beziehen sich
+- Kraken dokumentiert bis zu 720 abgeschlossene Kerzen plus die laufende Kerze.
+  Max und Extremwerte beziehen sich
   deshalb ausdrücklich auf die verfügbare Wochenhistorie, nicht auf eine
   nachgewiesen vollständige weltweite Handelshistorie.
 - Die letzte Kerze ist noch offen. Ein REST-Abruf ist kein Streaming-Abonnement.
