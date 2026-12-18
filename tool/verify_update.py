@@ -1,4 +1,6 @@
 """Check the signed test update against the known 0.6.0 (1004) certificate."""
+import base64
+import hashlib
 import os
 from pathlib import Path
 import re
@@ -17,8 +19,14 @@ def verify_identity(badging, certificates):
     version = re.search(r"versionCode='(\d+)'", badging)
     if not version or int(version.group(1)) <= 1005:
         raise ValueError("Versionscode zu niedrig")
-    digests = re.findall(r"Signer #\d+ certificate SHA-256 digest: ([a-fA-F0-9]+)", certificates)
-    if [d.lower() for d in digests] != [SIGNER]:
+    # Human-readable signer labels differ across Android build-tools versions.
+    # Hash the actual DER certificate returned by a successful APK verification.
+    blocks = re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",
+                        certificates, re.DOTALL)
+    if len(blocks) != 1:
+        raise ValueError(f"Genau ein Signaturzertifikat erwartet, gefunden: {len(blocks)}")
+    der = base64.b64decode("".join(blocks[0].split()), validate=True)
+    if hashlib.sha256(der).hexdigest() != SIGNER:
         raise ValueError("Signatur weicht von Build 1004 ab")
 
 
@@ -37,12 +45,15 @@ def main(apk):
     windows = os.name == "nt"
     candidates = [p for p in (sdk / "build-tools").iterdir()
                   if re.fullmatch(r"\d+\.\d+\.\d+", p.name)]
-    tools = max(candidates, key=lambda p: tuple(map(int, p.name.split("."))))
+    preferred = sdk / "build-tools/36.0.0"
+    tools = preferred if preferred in candidates else max(
+        candidates, key=lambda p: tuple(map(int, p.name.split("."))))
+    print(f"Android Build Tools {tools.name}")
     def run(name, *args):
         return subprocess.check_output([str(tools / name), *args, apk],
                                        encoding="utf-8", errors="replace")
     verify_identity(run("aapt.exe" if windows else "aapt", "dump", "badging"),
-                    run("apksigner.bat" if windows else "apksigner", "verify", "--print-certs"))
+                    run("apksigner.bat" if windows else "apksigner", "verify", "--print-certs-pem"))
     verify_firebase(apk)
     print("Paket, Version, Signatur von Build 1004 und Firebase geprüft.")
 
