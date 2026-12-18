@@ -21,6 +21,8 @@ class ConfigureAndroidCiTest(unittest.TestCase):
             )
             package = main / "kotlin/de/elliottvision/elliott_vision"
             package.mkdir(parents=True)
+            bridge = package / "ChartAlertActivity.kt"
+            bridge.write_text("// Previous Android bridge without news links", encoding="utf-8")
             activity = package / "MainActivity.kt"
             activity.write_text(
                 "package de.elliottvision.elliott_vision\n\n"
@@ -37,7 +39,8 @@ class ConfigureAndroidCiTest(unittest.TestCase):
             self.assertEqual(text.count("android.permission.INTERNET"), 1)
             self.assertNotIn("<service", text)
             self.assertIn("class MainActivity : ChartAlertActivity()", activity.read_text())
-            self.assertTrue((package / "ChartAlertActivity.kt").is_file())
+            source = configure_android_ci.ROOT / "tool/android/ChartAlertActivity.kt"
+            self.assertEqual(bridge.read_bytes(), source.read_bytes())
             self.assertTrue((main / "res/drawable/ic_chart_alert.xml").is_file())
 
     def test_fixed_debug_signing_is_idempotent_and_upgrades_existing_config(self) -> None:

@@ -48,7 +48,7 @@ class LiveMarketDataRepository implements MarketDataRepository {
 
   static const _headers = <String, String>{
     'Accept': 'application/json',
-    'User-Agent': 'ElliottVision/0.5.0 (Android; personal beta)',
+    'User-Agent': 'ElliottVision/0.6.0 (Android; personal beta)',
   };
 
   @override

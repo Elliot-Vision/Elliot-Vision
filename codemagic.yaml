@@ -38,9 +38,17 @@ definitions:
           lib/src/local_store.dart \
           lib/src/live_market_data.dart \
           lib/src/models.dart \
+          lib/src/news_models.dart \
+          lib/src/news_quality.dart \
+          lib/src/news_screen.dart \
+          lib/src/stock_news.dart \
           lib/src/screens.dart \
           test/alert_integration_test.dart \
           test/analysis_engine_test.dart \
+          test/analysis_candles_test.dart \
+          test/news_quality_test.dart \
+          test/stock_news_test.dart \
+          test/update_from_050_test.dart \
           test/app_state_test.dart \
           test/chart_alerts_test.dart \
           test/device_alerts_test.dart \

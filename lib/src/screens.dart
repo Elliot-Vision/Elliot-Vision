@@ -10,6 +10,7 @@ import 'formatters.dart';
 import 'knowledge_data.dart';
 import 'knowledge_card.dart';
 import 'models.dart';
+import 'news_screen.dart';
 import 'quote_quality.dart';
 import 'test_screen.dart';
 import 'price_action.dart';
@@ -416,6 +417,15 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               ),
             ],
             const SizedBox(height: 24),
+            if (holdings.isNotEmpty) ...[
+              DepotNewsEntry(
+                instruments: [
+                  for (final id in holdings.map((h) => h.instrumentId).toSet())
+                    state.instrumentById(id),
+                ],
+              ),
+              const SizedBox(height: 22),
+            ],
             const _SectionTitle(title: 'Positionen'),
             const SizedBox(height: 12),
             if (holdings.isEmpty)
@@ -507,9 +517,20 @@ class _LearnScreenState extends State<LearnScreen> {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
         children: [
-          const _ScreenHeader(
+          _ScreenHeader(
             eyebrow: 'ELLIOTT-WELLEN & PRICE ACTION',
             title: 'Wissen',
+            action: IconButton(
+              tooltip: 'Daten und Risiken',
+              icon: const Icon(Icons.privacy_tip_outlined),
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                isScrollControlled: true,
+                useSafeArea: true,
+                showDragHandle: true,
+                builder: (_) => const _DataNotice(),
+              ),
+            ),
             subtitle:
                 'Die wichtigsten Begriffe, damit du jede Analyse nachvollziehen kannst.',
           ),
@@ -1343,6 +1364,53 @@ class _BrandHeader extends StatelessWidget {
         ),
         const AlertHistoryButton(),
       ],
+    );
+  }
+}
+
+class _DataNotice extends StatelessWidget {
+  const _DataNotice();
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: ListView(
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 24),
+        children: const [
+          Text('Daten und Risiken',
+              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 22)),
+          SizedBox(height: 16),
+          Text('Auf diesem Gerät', style: TextStyle(color: AppPalette.lime)),
+          SizedBox(height: 6),
+          Text('Depot, Kaufdaten, Favoriten, Analysen und Chart-Hinweise '
+              'werden lokal gespeichert. Das Löschen der App-Daten entfernt '
+              'auch diese Einträge. Android kann aktivierte Benachrichtigungen '
+              'auf dem Sperrbildschirm anzeigen.'),
+          SizedBox(height: 16),
+          Text('Externe Abfragen', style: TextStyle(color: AppPalette.lime)),
+          SizedBox(height: 6),
+          Text('Für die Suche und die Kursanzeige erhalten Yahoo Finance, '
+              'OpenFIGI oder Kraken je nach Anfrage Suchbegriffe, Kennungen, '
+              'Zeiträume oder Währungspaare. Beim Start werden Depotkurse '
+              'aktualisiert. Aktive Chart-Hinweise lösen bei geöffneter App '
+              'weitere Kursabfragen aus.'),
+          SizedBox(height: 10),
+          Text('Beim Öffnen der Depotnachrichten erhält Google News Firmennamen '
+              'und Yahoo Finance Börsensymbole. Anbieter sehen bei der Verbindung '
+              'deine IP-Adresse und können Rückschlüsse auf dein Interesse an '
+              'Werten ziehen. Kaufpreis und Stückzahl werden dabei nicht übertragen. '
+              'Beim Öffnen eines Artikels gelten die Hinweise der jeweiligen Website.'),
+          SizedBox(height: 16),
+          Text('Grenzen der Analyse', style: TextStyle(color: AppPalette.lime)),
+          SizedBox(height: 6),
+          Text('Kurse können verzögert sein, Meldungen fehlen und Hinweise '
+              'ausbleiben. Szenariogewichte sind Modellwerte. Sie geben keine '
+              'gesicherte Eintrittswahrscheinlichkeit an. Prüfe Handelsplatz, '
+              'Währung und Zeitstempel. Die App erteilt keine Aufträge und '
+              'bietet keine persönliche Anlageberatung.'),
+        ],
+      ),
     );
   }
 }

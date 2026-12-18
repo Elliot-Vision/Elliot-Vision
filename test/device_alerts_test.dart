@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:elliott_vision/src/device_alerts.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -23,7 +25,7 @@ void main() {
       return 'first';
     });
     await alerts.initialize(opened.add);
-    for (final argument in ['second', '', null]) {
+    for (final argument in ['second', '', null, 123]) {
       await messenger.handlePlatformMessage(
         channel.name,
         channel.codec.encodeMethodCall(MethodCall('onTap', argument)),
@@ -31,6 +33,17 @@ void main() {
       );
     }
     expect(opened, ['first', 'second']);
+  });
+
+  test('Verspätete Startmeldung öffnet nach dispose keinen Chart', () async {
+    final pending = Completer<String>();
+    final opened = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) => pending.future);
+    final starting = alerts.initialize(opened.add);
+    alerts.dispose();
+    pending.complete('late');
+    await starting;
+    expect(opened, isEmpty);
   });
 
   test('Nur explizite Anfrage öffnet die Berechtigungsabfrage', () async {

@@ -5,17 +5,22 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.net.URI
+import java.net.URISyntaxException
 
 open class ChartAlertActivity : FlutterActivity() {
     private companion object {
         const val BRIDGE = "de.elliottvision/chart_alerts"
+        const val NEWS_BRIDGE = "de.elliottvision/news_links"
         const val CHANNEL_ID = "chart_alerts"
         const val PERMISSION_REQUEST = 2017
         const val ALERT_ID = "chartAlertId"
@@ -24,6 +29,7 @@ open class ChartAlertActivity : FlutterActivity() {
     private val manager by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
     private var permissionResult: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
+    private var newsChannel: MethodChannel? = null
     private var listening = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -41,15 +47,53 @@ open class ChartAlertActivity : FlutterActivity() {
                 }
             }
         }
+        newsChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, NEWS_BRIDGE).apply {
+            setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "open" -> result.success(openNewsLink(call.arguments as? String))
+                    else -> result.notImplemented()
+                }
+            }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         listening = false
         channel?.setMethodCallHandler(null)
         channel = null
+        newsChannel?.setMethodCallHandler(null)
+        newsChannel = null
         permissionResult?.success(false)
         permissionResult = null
         super.cleanUpFlutterEngine(flutterEngine)
+    }
+
+    private fun openNewsLink(raw: String?): Boolean {
+        if (raw.isNullOrEmpty() || raw.any { it == '\\' || it.isWhitespace() || it.isISOControl() }) {
+            return false
+        }
+        // Android Uri.parse is permissive. Check the full authority before handing
+        // an external address to the system, including empty or malformed ports.
+        val parsed = try {
+            URI(raw)
+        } catch (_: URISyntaxException) {
+            return false
+        }
+        val host = parsed.host ?: return false
+        if (host.isBlank() || !"https".equals(parsed.scheme, ignoreCase = true) || parsed.rawUserInfo != null ||
+            (parsed.rawAuthority != host && parsed.rawAuthority != "$host:443")
+        ) return false
+        val uri = Uri.parse(parsed.toASCIIString()).normalizeScheme()
+        if (uri.host != host || uri.scheme != "https") return false
+        val view = Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE)
+        return try {
+            startActivity(view)
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        } catch (_: SecurityException) {
+            false
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

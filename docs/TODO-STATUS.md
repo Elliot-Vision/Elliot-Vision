@@ -1,6 +1,14 @@
 # Elliott Vision – Umsetzungsstatus der zentralen To-do-Liste
 
-Stand 12. Dezember 2026 · 0.5.0+8 auf Basis von `914d95d`
+Stand 18. Dezember 2026 · 0.6.0 auf Basis von `18ecf6c`
+
+## EV-024
+
+[Depotnachrichten](../README.md#depotnachrichten) sind umgesetzt. Die
+automatisierten Tests prüfen Quellenzuordnung, Aktualität, Duplikate,
+unsichere Überschriften, leere Trefferlisten, Ausfälle, Linkübergabe und
+Darstellung bei vergrößerter Schrift. Live-Abfragen mit Apple, SAP, Siemens,
+Nvidia und Microsoft wurden am 18. Dezember 2026 durchgeführt.
 
 ## EV-017 und EV-020
 
@@ -105,13 +113,15 @@ In regulärer Analyse und Testbereich umgesetzt; Geräteabnahme steht aus.
 
 ## Technisch vorbereitet; Einrichtung / Abnahme noch offen
 
-- Workflow `android-test-signed` für Test-APKs mit fester Signatur und steigender
-  Buildnummer. Der passende Keystore muss in Codemagic hinterlegt werden.
-- Der CSV-Vergleich wurde mit zehn AAPL-Handelstagen erprobt. Eine umfassende
+- Der Workflow `android-test-signed` hat Build 1003 mit der festen Testidentität
+  erzeugt. Ein Test prüft das Laden, Speichern und erneute Öffnen eines
+  nachgebildeten 0.5.0-Bestands.
+- Der [Vergleich von 30 US-Aktien](REFERENZPRUEFUNG.md) umfasst 390
+  Handelstage über alle Titel hinweg. Eine umfassende
   Referenzreihe für alle Datenquellen bleibt für die Produktionsfreigabe offen.
 - Geräteabnahme der Android-Berechtigung, Zustellung und Navigation bei Kaltstart.
 - Anleitung und konkrete Freigabeschritte: [Test-Signierung und Freigabe](TEST-SIGNIERUNG-UND-FREIGABE.md).
-- Android-Prüfung: längeres Ablesen mit Richtungswechsel, Zoom/Pan/Scrollen,
+- [Android-Prüfung](ANDROID-ABNAHME.md) für längeres Ablesen mit Richtungswechsel, Zoom/Pan/Scrollen,
   Zeitraum- und Reiterwechsel, OHLC-Anzeige und Installation eines Folgeupdates.
 
 ## Extern vor einer öffentlichen Produktionsversion erforderlich

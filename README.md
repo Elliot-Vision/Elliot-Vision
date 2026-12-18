@@ -1,8 +1,41 @@
-# Elliott Vision – Android Beta 0.5.0
+# Elliott Vision – Android Beta 0.6.0
 
 Elliott Vision ist eine Flutter-App zum transparenten Vergleichen mehrerer
-Elliott-Wellen-Szenarien. Version 0.5.0+8 baut auf dem Entwicklungsstand
-`914d95d` mit Price Action, Testbereich und Kraken-Kursen auf.
+Elliott-Wellen-Szenarien. Version 0.6.0 baut auf dem Entwicklungsstand
+`18ecf6c` der signierten Beta 0.5.0 (Build 1003) auf. Der Speicherstand
+bleibt im bisherigen Format. Unter **Wissen → Daten und Risiken** erklärt
+die App die lokalen Daten, externen Abrufe und Grenzen der Auswertung.
+
+## Depotnachrichten
+
+Unter **Depot → Depotnachrichten** fragt die App für jede Aktie den
+Firmennamen bei Google News und das gewählte Börsensymbol bei Yahoo Finance ab.
+Beim Öffnen und bei manueller Aktualisierung werden jeweils zwei Aktien
+gleichzeitig geprüft. Mehrere Käufe derselben Aktie werden zusammengefasst.
+ETFs und Kryptowährungen bleiben außen vor.
+
+Der Filter berücksichtigt nur Meldungen der letzten sieben Tage aus einer
+festen Auswahl von Herausgebern. Er prüft Quelle, HTTPS-Link, Firmenbezug und
+Ereignis. Je Aktie erscheinen höchstens drei Meldungen. Gleiche Links,
+sehr ähnliche Überschriften und mehrfache Berichte zu ausgewählten
+Finanzereignissen innerhalb von 48 Stunden werden zusammengefasst.
+
+- **Genauer prüfen** weist z. B. auf Geschäftszahlen oder eine Gewinnwarnung hin.
+- **Weiter beobachten** kennzeichnet u. a. strategische oder unsichere Meldungen.
+- **Aktuell keine wesentlichen Neuigkeiten** erscheint nur, wenn beide Abfragen
+  funktioniert haben und die Auswahl leer bleibt. Abruffehler sind sichtbar.
+
+Die Einordnung nutzt Überschriften und Metadaten. Sie kann Ereignisse
+übersehen oder falsch einordnen. Der Quellenlink öffnet den Artikel extern,
+bei Google News über dessen Weiterleitung. Veröffentlichungszeit und letzter
+Abruf sind getrennt. Es werden keine Artikel, Depotmengen oder Kaufpreise an
+einen eigenen Analysedienst geschickt. Nachrichten werden nicht gespeichert
+und lösen keine Chart-Hinweise aus.
+
+Ein optionaler Live-Test mit fünf öffentlichen Beispielaktien ist mit
+`dart run tool/check_stock_news.dart` möglich. Weitere Prüfungen sind im
+[Kursvergleich](docs/REFERENZPRUEFUNG.md) und in der
+[Android-Abnahme](docs/ANDROID-ABNAHME.md) beschrieben.
 
 ## Chart-Hinweise
 
@@ -93,11 +126,10 @@ pubspec.lock                festgeschriebene Paketversionen und Prüfsummen
 
 ## Android-APK mit Codemagic bauen
 
-Die vollständige Schritt-für-Schritt-Anleitung steht in
-[`GITHUB-CODEMAGIC-ANLEITUNG.md`](GITHUB-CODEMAGIC-ANLEITUNG.md). Zuerst läuft
-der Workflow **1 - Code prüfen**, danach wird einmalig ein fester privater
-Signierschlüssel eingerichtet und künftig **3 - Signiertes Android-Release**
-verwendet.
+Für Updates der persönlichen Beta ab Build 1003 immer den Workflow
+**4 – Updatefaehige Test-APK (fester Test-Key)** verwenden. Der
+[Signierleitfaden](docs/TEST-SIGNIERUNG-UND-FREIGABE.md) beschreibt den
+Unterschied zur späteren öffentlichen Version.
 
 ## Sicherheit und Updates
 
@@ -106,4 +138,4 @@ verwendet.
 - Der private Android-Keystore wird nur in Codemagic hinterlegt und zusätzlich
   offline gesichert; er gehört niemals in das Repository.
 
-Persönliche Android-Beta · Version `0.5.0+8` · 12. Dezember 2026
+Persönliche Android-Beta · Version `0.6.0` · 18. Dezember 2026
