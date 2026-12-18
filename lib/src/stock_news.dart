@@ -110,7 +110,7 @@ class StockNews {
     const limit = 1500000;
     final request = http.Request('GET', uri)..followRedirects = false;
     request.headers['User-Agent'] =
-        'ElliottVision/0.6.0 (Android; personal beta)';
+        'ElliottVision/0.6.1 (Android; personal beta)';
     final response = await _client.send(request);
     if (response.statusCode != 200 || (response.contentLength ?? 0) > limit) {
       await response.stream.listen(null).cancel();

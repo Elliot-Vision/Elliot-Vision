@@ -5,3 +5,7 @@ build/
 __pycache__/
 *.jks
 *.keystore
+google-services*.json
+Firebase-Testbuild.log
+Firebase-Emulator.log
+Emulator-Start.log

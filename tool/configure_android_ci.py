@@ -8,6 +8,8 @@ import re
 import shutil
 from pathlib import Path
 
+import firebase_android
+
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "android/app/src/main/AndroidManifest.xml"
@@ -163,6 +165,7 @@ def main() -> None:
     configure_chart_alerts()
     signed = write_key_properties()
     configure_gradle()
+    firebase_android.configure(ROOT, required=os.environ.get("EV_REQUIRE_FIREBASE") == "1")
     mode = "Release-Signierung aktiv" if signed else "Debug-Signierung aktiv"
     print(f"Android-Konfiguration abgeschlossen: {mode}.")
 

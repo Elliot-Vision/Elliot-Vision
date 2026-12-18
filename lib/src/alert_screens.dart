@@ -56,6 +56,9 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
     super.didChangeDependencies();
     final state = AppScope.of(context);
     if (_state != state) {
+      _timer?.cancel();
+      _timer = null;
+      _lastCheck = null;
       _subscription?.cancel();
       _state?.deviceAlerts.dispose();
       _state = state;
@@ -75,9 +78,10 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
   }
 
   void _scheduleChecks() {
-    if (!_inForeground || _state!.watchedInstruments.isEmpty) {
+    if (!_inForeground || !_state!.hasMonitoredQuotes) {
       _timer?.cancel();
       _timer = null;
+      if (!_state!.hasMonitoredQuotes) _lastCheck = null;
       return;
     }
     if (_timer != null) return;
@@ -97,9 +101,9 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
   }
 
   void _check() {
-    if (!mounted || !_inForeground) return;
+    if (!mounted || !_inForeground || !_state!.hasMonitoredQuotes) return;
     _lastCheck = DateTime.now();
-    unawaited(_state!.refreshPortfolio(watchedOnly: true));
+    unawaited(_state!.refreshPortfolio());
   }
 
   void _openFromDevice(String alertId) {
@@ -471,8 +475,9 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
               ],
               const SizedBox(height: 16),
               const Text(
-                  'Die App prüft jeden Zeitraum separat. Im Vordergrund '
-                  'aktualisiert sie den zuletzt geladenen Chart alle fünf Minuten.',
+                  'Bei geöffneter App werden Depot, Favoriten und überwachte '
+                  'Charts alle fünf Minuten aktualisiert. Hinweise gelten nur '
+                  'für die ausgewählten Ereignisse im jeweiligen Zeitraum.',
                   style: TextStyle(color: AppPalette.muted, height: 1.4)),
               const SizedBox(height: 16),
               Row(children: [

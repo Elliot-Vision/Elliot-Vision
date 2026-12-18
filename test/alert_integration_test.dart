@@ -210,6 +210,44 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('Favoriten und Depot teilen sich einen Abruf pro Wert',
+      (tester) async {
+    final quotes = _Quotes();
+    final state = _state(quotes, SharedPreferencesLocalStore(), _Device());
+    await state.initialize();
+    await state.toggleFavorite('aapl');
+    await tester.pumpWidget(ElliottVisionApp(state: state));
+    await tester.pumpAndSettle();
+    var before = quotes.refreshCount;
+    await tester.pump(const Duration(minutes: 5));
+    expect(quotes.refreshCount, before + 1);
+    expect(state.alertHistory, isEmpty);
+    await state.addHolding(Holding(
+      id: 'one',
+      instrumentId: 'aapl',
+      purchaseDate: DateTime.utc(2026, 1, 1),
+      purchasePriceEuro: 170,
+      quantity: 1,
+    ));
+    await tester.pumpAndSettle();
+    await state.configureAlerts(quotes.initial, _settings);
+    await tester.pumpAndSettle();
+    before = quotes.refreshCount;
+    await tester.pump(const Duration(minutes: 5));
+    expect(quotes.refreshCount, before + 1);
+    await state.toggleFavorite('aapl');
+    await state.configureAlerts(quotes.initial, const AlertSettings(types: {}));
+    await tester.pumpAndSettle();
+    before = quotes.refreshCount;
+    await tester.pump(const Duration(minutes: 5));
+    expect(quotes.refreshCount, before + 1);
+    await state.removeHolding('one');
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(minutes: 10));
+    expect(quotes.refreshCount, before + 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Automatische Abrufe laufen nur im Vordergrund', (tester) async {
     final quotes = _Quotes();
     final state = _state(quotes, SharedPreferencesLocalStore(), _Device());

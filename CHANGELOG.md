@@ -1,3 +1,10 @@
+# 0.6.1+10 - 18. Dezember 2026
+
+- Firebase Crashlytics für Android und gefilterte Flutter-Fehlerberichte.
+- Gemeinsame Kursprüfung für Depot, Favoriten und Chart-Hinweise alle fünf Minuten im Vordergrund.
+- Signierte Android-Builds prüfen die Firebase-Zuordnung. Die Update-APK muss das Zertifikat von Build 1004 tragen.
+- Unverändertes Speicherformat und unveränderter Android-Paketname.
+
 # 0.5.0+8 – 12. Dezember 2026
 
 - EV-017 bewertet Herkunft und Alter von Kursen, Börsensitzung, FX-Zeitpunkt

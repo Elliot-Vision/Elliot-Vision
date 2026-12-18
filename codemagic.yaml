@@ -23,6 +23,12 @@ definitions:
           pubspec.lock \
           codemagic.yaml \
           lib/main.dart \
+          lib/src/crash_reports.dart \
+          test/crash_reports_test.dart \
+          tool/firebase_android.py \
+          tool/test_firebase_android.py \
+          tool/verify_update.py \
+          tool/android/CrashReports.kt \
           lib/elliott_vision.dart \
           lib/src/alert_screens.dart \
           lib/src/analysis_engine.dart \
@@ -85,6 +91,10 @@ workflows:
     environment:
       flutter: 3.44.0
       java: 17
+      groups:
+        - ev_firebase_android
+      vars:
+        EV_REQUIRE_FIREBASE: "1"
       android_signing:
         - elliott_vision_test_keystore
     scripts:
@@ -101,12 +111,20 @@ workflows:
       - *verify_repository
       - name: Analyse und Tests
         script: |
+          set -e
           flutter analyze --no-pub
           flutter test --no-pub
       - name: Signierte Test-APK bauen
-        script: flutter build apk --debug --build-number=$((1000 + BUILD_NUMBER))
+        script: |
+          set -eu
+          number=$((1001 + BUILD_NUMBER))
+          test "$number" -gt 1005
+          flutter build apk --debug --no-pub --build-number="$number"
+          python3 tool/verify_update.py build/app/outputs/flutter-apk/app-debug.apk
+          shasum -a 256 build/app/outputs/flutter-apk/app-debug.apk > build/app/outputs/flutter-apk/app-debug.apk.sha256
     artifacts:
       - build/app/outputs/flutter-apk/app-debug.apk
+      - build/app/outputs/flutter-apk/app-debug.apk.sha256
 
   android-check:
     name: 1 - Code pruefen (ohne Release-Key)
@@ -137,6 +155,10 @@ workflows:
     environment:
       flutter: 3.44.0
       java: 17
+      groups:
+        - ev_firebase_android
+      vars:
+        EV_REQUIRE_FIREBASE: "1"
       android_signing:
         - elliott_vision_keystore
     scripts:

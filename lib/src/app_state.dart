@@ -56,6 +56,10 @@ class AppState extends ChangeNotifier {
   List<Instrument> get searchResults => List.unmodifiable(_searchResults);
   bool get isSearching => _isSearching;
   bool get isRefreshingPortfolio => _isRefreshingPortfolio;
+  bool get hasMonitoredQuotes =>
+      _holdings.isNotEmpty ||
+      _favoriteIds.isNotEmpty ||
+      _alerts.instrumentIds.isNotEmpty;
   String? get searchError => _searchError;
   String? get portfolioError => _portfolioError;
   DateTime? get lastPortfolioRefresh => _lastPortfolioRefresh;
@@ -75,9 +79,7 @@ class AppState extends ChangeNotifier {
     }
     _initialized = true;
     notifyListeners();
-    if (_holdings.isNotEmpty ||
-        _favoriteIds.isNotEmpty ||
-        _alerts.instrumentIds.isNotEmpty) {
+    if (hasMonitoredQuotes) {
       unawaited(refreshPortfolio());
     }
   }

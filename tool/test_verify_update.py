@@ -1,0 +1,33 @@
+import json
+import os
+import unittest
+from unittest.mock import patch
+
+import firebase_android as fb
+import test_firebase_android
+from verify_update import SIGNER, verify_identity
+
+
+class UpdateTests(unittest.TestCase):
+    def test_require_ci_config(self):
+        fixture = test_firebase_android.FirebaseTest()
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        fixture.config.write_text(json.dumps(fixture.doc))
+        with patch.dict(os.environ, {"EV_GOOGLE_SERVICES_JSON": ""}):
+            with self.assertRaises(ValueError):
+                fb.configure(fixture.root, required=True)
+        fixture.config.unlink()
+        with patch.dict(os.environ, {"EV_GOOGLE_SERVICES_JSON": json.dumps(fixture.doc)}):
+            self.assertTrue(fb.configure(fixture.root, required=True))
+        self.assertEqual(json.loads((fixture.app / fixture.config.name).read_text()), fixture.doc)
+
+    def test_update_requires_correct_signer_package_and_newer_build(self):
+        good = f"package: name='{fb.PACKAGE}' versionCode='1006'"
+        cert = "Signer #1 certificate SHA-256 digest: " + SIGNER
+        verify_identity(good, cert)
+        for info, report in [(good.replace("1006", "1004"), cert),
+                             (good.replace(fb.PACKAGE, "wrong"), cert),
+                             (good, cert[:-1]), (good, "")]:
+            with self.assertRaises(ValueError):
+                verify_identity(info, report)

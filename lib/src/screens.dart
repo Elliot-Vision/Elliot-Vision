@@ -1392,15 +1392,23 @@ class _DataNotice extends StatelessWidget {
           SizedBox(height: 6),
           Text('Für die Suche und die Kursanzeige erhalten Yahoo Finance, '
               'OpenFIGI oder Kraken je nach Anfrage Suchbegriffe, Kennungen, '
-              'Zeiträume oder Währungspaare. Beim Start werden Depotkurse '
-              'aktualisiert. Aktive Chart-Hinweise lösen bei geöffneter App '
-              'weitere Kursabfragen aus.'),
+              'Zeiträume oder Währungspaare. Die App prüft Kurse für Depot, '
+              'Favoriten und Chart-Hinweise beim Start und alle fünf Minuten, '
+              'solange die App im Vordergrund ist.'),
           SizedBox(height: 10),
           Text('Beim Öffnen der Depotnachrichten erhält Google News Firmennamen '
               'und Yahoo Finance Börsensymbole. Anbieter sehen bei der Verbindung '
               'deine IP-Adresse und können Rückschlüsse auf dein Interesse an '
               'Werten ziehen. Kaufpreis und Stückzahl werden dabei nicht übertragen. '
               'Beim Öffnen eines Artikels gelten die Hinweise der jeweiligen Website.'),
+          SizedBox(height: 16),
+          Text('Fehlerberichte', style: TextStyle(color: AppPalette.lime)),
+          SizedBox(height: 6),
+          Text('Diese Android-Beta sendet bei Abstürzen und unbehandelten '
+              'Fehlern Diagnosedaten an Google Firebase Crashlytics. Dazu '
+              'gehören App-Version, Gerätetyp, Installationskennung und '
+              'technische Fehlerdetails. Die App fügt den Berichten keine '
+              'Depotwerte oder Suchbegriffe hinzu.'),
           SizedBox(height: 16),
           Text('Grenzen der Analyse', style: TextStyle(color: AppPalette.lime)),
           SizedBox(height: 6),

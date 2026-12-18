@@ -1,8 +1,10 @@
-# Elliott Vision – Android Beta 0.6.0
+# Elliott Vision – Android Beta 0.6.1
+
+[Firebase, Fehlerberichte und Update-Prüfung](FIREBASE.md) · Basis 0.6.0 (1004).
 
 Elliott Vision ist eine Flutter-App zum transparenten Vergleichen mehrerer
-Elliott-Wellen-Szenarien. Version 0.6.0 baut auf dem Entwicklungsstand
-`18ecf6c` der signierten Beta 0.5.0 (Build 1003) auf. Der Speicherstand
+Elliott-Wellen-Szenarien. Version 0.6.1 baut auf dem Entwicklungsstand
+`8a46b8f` der signierten Beta 0.6.0 (Build 1004) auf. Der Speicherstand
 bleibt im bisherigen Format. Unter **Wissen → Daten und Risiken** erklärt
 die App die lokalen Daten, externen Abrufe und Grenzen der Auswertung.
 
@@ -89,7 +91,7 @@ wann die App Hinweise aussetzt. [Prüfregeln und Stichproben](docs/DATENQUELLEN.
 Die Prozentwerte sind normalisierte Plausibilitäts-Scores eines lokalen,
 deterministischen Regelwerks. Sie sind keine garantierten statistischen
 Wahrscheinlichkeiten und keine Anlageberatung. Die App nutzt kein LLM und
-enthält keinen API-Schlüssel.
+benötigt für die Kursabfrage keinen privaten API-Schlüssel.
 
 Die persönliche Beta nutzt öffentlich erreichbare Datenendpunkte. Quelle,
 Zeitstempel und Verzögerung bleiben sichtbar; bei Ausfällen greift die App auf
@@ -133,9 +135,9 @@ Unterschied zur späteren öffentlichen Version.
 
 ## Sicherheit und Updates
 
-- Die App benötigt keine `.env`-Datei und keine eingebetteten API-Schlüssel.
-- Niemals einen API-Schlüssel in Flutter-Code, APK oder GitHub speichern.
+- Codemagic bindet die Firebase-Android-Konfiguration beim Build ein.
+- Private Zugangsdaten gehören weder in die App noch ins Repository.
 - Der private Android-Keystore wird nur in Codemagic hinterlegt und zusätzlich
   offline gesichert; er gehört niemals in das Repository.
 
-Persönliche Android-Beta · Version `0.6.0` · 18. Dezember 2026
+Persönliche Android-Beta · Version `0.6.1` · 18. Dezember 2026
