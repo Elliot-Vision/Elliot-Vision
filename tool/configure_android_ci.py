@@ -37,10 +37,18 @@ def configure_manifest() -> None:
         text,
         count=1,
     )
-    for name in ("INTERNET", "POST_NOTIFICATIONS"):
+    for name in ("INTERNET", "POST_NOTIFICATIONS", "RECEIVE_BOOT_COMPLETED"):
         permission = f'    <uses-permission android:name="android.permission.{name}" />'
         if f"android.permission.{name}" not in text:
             text = re.sub(r"(<manifest[^>]*>)", rf"\1\n{permission}", text, count=1)
+    if 'android:name=".QuoteJob"' not in text:
+        text = re.sub(r"(<application\b[^>]*?)\s*/>", r"\1></application>", text, count=1)
+        if "</application>" not in text:
+            raise RuntimeError("Android-Anwendung fehlt")
+        text = text.replace("</application>", (
+            '    <service android:name=".QuoteJob" android:exported="true"\n'
+            '            android:permission="android.permission.BIND_JOB_SERVICE" />\n'
+            '    </application>'), 1)
     MANIFEST.write_text(text, encoding="utf-8")
 
 
@@ -58,7 +66,8 @@ def configure_chart_alerts() -> None:
     assets = ROOT / "tool/android"
     drawable = main / "res/drawable"
     drawable.mkdir(exist_ok=True, parents=True)
-    shutil.copyfile(assets / "ChartAlertActivity.kt", package / "ChartAlertActivity.kt")
+    for filename in ("ChartAlertActivity.kt", "QuoteJob.kt", "NewsTranslation.kt"):
+        shutil.copyfile(assets / filename, package / filename)
     shutil.copyfile(assets / "ic_chart_alert.xml", drawable / "ic_chart_alert.xml")
     activity.write_text(text, encoding="utf-8")
 
@@ -103,6 +112,15 @@ def write_key_properties() -> bool:
 
 def configure_gradle() -> None:
     text = GRADLE.read_text(encoding="utf-8")
+    if "// EV_ML_KIT" not in text:
+        text += """
+// EV_ML_KIT
+dependencies {
+    implementation("com.google.mlkit:translate:17.0.3")
+    implementation("com.google.mlkit:language-id:17.0.6")
+}
+"""
+        GRADLE.write_text(text, encoding="utf-8")
     if SIGNING_MARKER in text:
         if "// ELLIOTT_VISION_FIXED_DEBUG_SIGNING" not in text:
             if "signingConfigs {" not in text:

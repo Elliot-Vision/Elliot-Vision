@@ -21,12 +21,12 @@ open class ChartAlertActivity : FlutterActivity() {
     private companion object {
         const val BRIDGE = "de.elliottvision/chart_alerts"
         const val NEWS_BRIDGE = "de.elliottvision/news_links"
-        const val CHANNEL_ID = "chart_alerts"
         const val PERMISSION_REQUEST = 2017
         const val ALERT_ID = "chartAlertId"
     }
 
-    private val manager by lazy { getSystemService(NOTIFICATION_SERVICE) as NotificationManager }
+    private var newsTranslation: NewsTranslation? = null
+    private var monitor: MethodChannel? = null
     private var permissionResult: MethodChannel.Result? = null
     private var channel: MethodChannel? = null
     private var newsChannel: MethodChannel? = null
@@ -34,6 +34,8 @@ open class ChartAlertActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        newsTranslation = NewsTranslation(flutterEngine.dartExecutor.binaryMessenger)
+        monitor = QuoteJob.connect(this, flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BRIDGE).apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -58,6 +60,10 @@ open class ChartAlertActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        newsTranslation?.close()
+        newsTranslation = null
+        monitor?.setMethodCallHandler(null)
+        monitor = null
         listening = false
         channel?.setMethodCallHandler(null)
         channel = null
@@ -138,7 +144,31 @@ open class ChartAlertActivity : FlutterActivity() {
         }
     }
 
-    private fun channelEnabled(): Boolean {
+    private fun channelEnabled() = AlertDelivery(this).channelEnabled()
+
+    override fun onStart() {
+        super.onStart()
+        QuoteJob.setVisible(true)
+    }
+
+    override fun onStop() {
+        QuoteJob.setVisible(false)
+        super.onStop()
+    }
+
+    private fun showAlert(call: MethodCall): Boolean {
+        val id = call.argument<String>("alertId") ?: return false
+        val title = call.argument<String>("title") ?: return false
+        val body = call.argument<String>("body") ?: return false
+        return AlertDelivery(this).show(id, title, body)
+    }
+}
+
+internal class AlertDelivery(private val context: android.content.Context) {
+    private val manager = context.getSystemService(NotificationManager::class.java)
+    private val CHANNEL_ID = "chart_alerts"
+    private val ALERT_ID = "chartAlertId"
+    fun channelEnabled(): Boolean {
         if (!manager.areNotificationsEnabled()) return false
         if (Build.VERSION.SDK_INT >= 26) {
             manager.createNotificationChannel(
@@ -151,26 +181,23 @@ open class ChartAlertActivity : FlutterActivity() {
     }
 
     @Suppress("DEPRECATION")
-    private fun showAlert(call: MethodCall): Boolean {
-        val id = call.argument<String>("alertId") ?: return false
-        val title = call.argument<String>("title") ?: return false
-        val body = call.argument<String>("body") ?: return false
+    fun show(id: String, title: String, body: String): Boolean {
         if (!channelEnabled()) return false
 
         // Android ignores extras when matching PendingIntents. Distinct actions
         // keep every notification tied to exactly one entry in the history.
-        val tap = Intent(this, MainActivity::class.java).apply {
-            action = "$packageName.CHART_ALERT.$id"
+        val tap = Intent(context, MainActivity::class.java).apply {
+            action = "${context.packageName}.CHART_ALERT.$id"
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(ALERT_ID, id)
         }
         val pending = PendingIntent.getActivity(
-            this, 0, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+            context, 0, tap, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val builder = if (Build.VERSION.SDK_INT >= 26) {
-            Notification.Builder(this, CHANNEL_ID)
+            Notification.Builder(context, CHANNEL_ID)
         } else {
-            Notification.Builder(this)
+            Notification.Builder(context)
         }
         val notification = builder.setSmallIcon(R.drawable.ic_chart_alert)
             .setContentTitle(title)

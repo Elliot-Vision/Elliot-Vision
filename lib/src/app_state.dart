@@ -3,18 +3,21 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import 'analysis_engine.dart';
+import 'background_checks.dart';
 import 'chart_alerts.dart';
 import 'demo_data.dart';
 import 'device_alerts.dart';
 import 'local_store.dart';
 import 'models.dart';
 import 'quote_quality.dart';
+import 'stock_news.dart';
 
 class AppState extends ChangeNotifier {
   AppState({
     required this.marketData,
     required this.analysisGateway,
     required this.store,
+    this.backgroundChecks,
     DeviceAlerts? deviceAlerts,
   }) : deviceAlerts = deviceAlerts ?? DeviceAlerts();
 
@@ -22,6 +25,10 @@ class AppState extends ChangeNotifier {
   final AnalysisGateway analysisGateway;
   final LocalStore store;
   final DeviceAlerts deviceAlerts;
+  final BackgroundChecks? backgroundChecks;
+  final _newsRequests = <String, DateTime>{};
+  bool _backgroundUnavailable = false;
+  bool get backgroundUnavailable => _backgroundUnavailable;
   ChartAlertBook _alerts = ChartAlertBook();
   Future<void> _alertQueue = Future<void>.value();
   final _newAlerts = StreamController<List<ChartAlert>>();
@@ -73,6 +80,8 @@ class AppState extends ChangeNotifier {
     _holdings = await store.loadHoldings();
     _history = await store.loadHistory();
     _alerts = ChartAlertBook.fromJson(await store.loadAlerts());
+    await receiveBackgroundChecks();
+    await _scheduleBackground();
     _history.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     if (_history.length > maxHistoryEntries) {
       _history = _history.take(maxHistoryEntries).toList();
@@ -85,6 +94,25 @@ class AppState extends ChangeNotifier {
   }
 
   Instrument? instrumentById(String id) => marketData.findById(id);
+
+  Future<void> receiveBackgroundChecks() async {
+    try {
+      await backgroundChecks?.importPending((changes) => _updateAlerts((book) {
+            book.mergeChecks(changes);
+            return [];
+          }));
+    } on Object {
+      _alertError = 'Die Hintergrundhinweise konnten nicht übernommen werden.';
+    }
+  }
+
+  Future<void> _scheduleBackground() async {
+    final service = backgroundChecks;
+    if (service == null) return;
+    final enabled = _alerts.backgroundEnabled;
+    final ok = await service.schedule(enabled);
+    _backgroundUnavailable = enabled && !ok;
+  }
 
   // Serialize configuration and observations so concurrent refreshes always
   // compare with the last committed sample, including after a failed write.
@@ -120,6 +148,36 @@ class AppState extends ChangeNotifier {
       }
       return [];
     });
+    await _scheduleBackground();
+  }
+
+  Future<void> _checkCompanyNews(Instrument stock) async {
+    if (stock.assetType != AssetType.stock ||
+        !alertSettings(stock.id).types.contains(AlertType.company)) {
+      return;
+    }
+    final now = DateTime.now();
+    final previous = _newsRequests[stock.id];
+    if (previous != null &&
+        now.difference(previous) < const Duration(minutes: 15)) {
+      return;
+    }
+    _newsRequests[stock.id] = now;
+    final news = StockNews();
+    try {
+      final report = await news.load(stock);
+      if (report.unavailable.isNotEmpty) {
+        _watchError = 'Einige Nachrichtenquellen sind nicht verfügbar.';
+      }
+      if (report.items.isNotEmpty) {
+        await _updateAlerts(
+            (book) => book.observeNews(stock, report.items, DateTime.now()));
+      }
+    } on Object {
+      _watchError = 'Unternehmensmeldungen konnten nicht abgerufen werden.';
+    } finally {
+      news.close();
+    }
   }
 
   Future<void> _observe(Instrument instrument) async {
@@ -251,19 +309,41 @@ class AppState extends ChangeNotifier {
     await store.saveInstruments(marketData.instruments);
   }
 
+  Future<void> _holdingQueue = Future<void>.value();
+
+  // Apply edits in order, and publish the new list only after persistence.
+  Future<void> _savePurchases(List<Holding> Function() change,
+      {bool includeInstruments = false}) {
+    final operation = _holdingQueue.then((_) async {
+      final next = change();
+      if (includeInstruments) {
+        await store.saveInstruments(marketData.instruments);
+      }
+      await store.saveHoldings(next);
+      _holdings = next;
+      notifyListeners();
+    });
+    _holdingQueue = operation.catchError((Object _) {});
+    return operation;
+  }
+
   Future<void> addHolding(Holding holding) async {
-    _holdings = [holding, ..._holdings];
-    notifyListeners();
-    await store.saveHoldings(_holdings);
-    await store.saveInstruments(marketData.instruments);
+    await _savePurchases(() => [holding, ..._holdings],
+        includeInstruments: true);
     unawaited(refreshPortfolio());
   }
 
-  Future<void> removeHolding(String holdingId) async {
-    _holdings = _holdings.where((holding) => holding.id != holdingId).toList();
-    notifyListeners();
-    await store.saveHoldings(_holdings);
-  }
+  Future<void> updateHolding(Holding holding) => _savePurchases(() {
+        final index = _holdings.indexWhere((item) => item.id == holding.id);
+        if (index < 0 ||
+            _holdings[index].instrumentId != holding.instrumentId) {
+          throw StateError('Dieser Kauf ist nicht mehr verfügbar.');
+        }
+        return [..._holdings]..[index] = holding;
+      });
+
+  Future<void> removeHolding(String holdingId) => _savePurchases(
+      () => _holdings.where((holding) => holding.id != holdingId).toList());
 
   Future<void> saveAnalysis(AnalysisResult result) async {
     _history = <AnalysisResult>[
@@ -302,6 +382,7 @@ class AppState extends ChangeNotifier {
           // Der zuletzt gespeicherte Kurs bleibt sichtbar, wenn ein einzelner
           // Handelsplatz voruebergehend nicht erreichbar ist.
         }
+        await _checkCompanyNews(instrument);
       }
 
       final missing = ids.difference(refreshed);

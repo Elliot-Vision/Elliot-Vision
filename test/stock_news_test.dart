@@ -171,8 +171,12 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     const bridge = MethodChannel('de.elliottvision/news_links');
+    const translation = MethodChannel('de.elliottvision/news_translation');
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    // The sample headline is German and needs no translation.
+    messenger.setMockMethodCallHandler(translation, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(translation, null));
     final calls = <MethodCall>[];
     messenger.setMockMethodCallHandler(bridge, (call) async {
       calls.add(call);
@@ -204,6 +208,8 @@ void main() {
     api.offline = true;
     await tester.tap(find.byTooltip('Nachrichten aktualisieren'));
     await tester.pumpAndSettle();
+    expect(find.textContaining('1 Aktie · Abruf unvollständig').hitTestable(),
+        findsOneWidget);
     expect(
         find.textContaining('Keine verlässliche Einordnung'), findsOneWidget);
     expect(find.text('Aktuell keine wesentlichen Neuigkeiten'), findsNothing);

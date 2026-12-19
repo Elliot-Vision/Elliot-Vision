@@ -25,10 +25,11 @@ class UpdateTests(unittest.TestCase):
 
     @patch("verify_update.SIGNER", hashlib.sha256(b"test").hexdigest())
     def test_update_requires_correct_signer_package_and_newer_build(self):
-        good = f"package: name='{fb.PACKAGE}' versionCode='1006'"
+        good = f"package: name='{fb.PACKAGE}' versionCode='1007' versionName='0.7.0'"
         cert = "Signer (SDK 24+)\n-----BEGIN CERTIFICATE-----\r\ndGVzdA==\r\n-----END CERTIFICATE-----"
         verify_identity(good, cert)
-        for info, report in [(good.replace("1006", "1004"), cert),
+        for info, report in [(good.replace("1007", "1006"), cert),
+                             (good.replace("0.7.0", "0.6.1"), cert),
                              (good.replace(fb.PACKAGE, "wrong"), cert),
                              (good, cert.replace("dGVzdA==", "ZmFrZQ==")),
                              (good, cert + cert), (good, cert[:-1]), (good, "")]:

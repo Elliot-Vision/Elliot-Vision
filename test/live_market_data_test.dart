@@ -6,6 +6,28 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('Max verwendet das tatsächliche Kerzenintervall von Yahoo', () async {
+    final source = DemoMarketDataRepository().byId('aapl');
+    final payload = _chartResponse(
+        currency: 'EUR',
+        venue: 'Nasdaq',
+        marketPrice: 100,
+        closes: [80, 90, 100],
+        highs: [85, 95, 110],
+        lows: [70, 75, 90]);
+    final result = ((payload['chart'] as Map)['result'] as List).first as Map;
+    final repository = LiveMarketDataRepository(
+        client:
+            MockClient((_) async => http.Response(jsonEncode(payload), 200)),
+        now: () => DateTime.utc(2040));
+    for (final (raw, expected) in [('3mo', '3mo'), ('?', '1mo'), (null, '1mo')]) {
+      (result['meta'] as Map)['dataGranularity'] = raw;
+      final loaded = await repository.loadSeries(source, ChartTimeframe.maximum);
+      expect(loaded.candleInterval, expected);
+      expect(Instrument.fromJson(loaded.toJson()).candleInterval, expected);
+    }
+  });
+
   test('Fehlender Kurszeitpunkt verwendet datierten Chartwert statt Abrufzeit',
       () async {
     final source = DemoMarketDataRepository().byId('aapl');

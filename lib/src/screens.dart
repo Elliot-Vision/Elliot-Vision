@@ -7,15 +7,19 @@ import 'app.dart';
 import 'app_state.dart';
 import 'chart.dart';
 import 'formatters.dart';
+import 'forecast_screen.dart';
 import 'knowledge_data.dart';
 import 'knowledge_card.dart';
 import 'models.dart';
 import 'news_screen.dart';
+import 'portfolio.dart';
 import 'quote_quality.dart';
 import 'test_screen.dart';
 import 'price_action.dart';
 import 'scenario_details.dart';
 import 'scenario_focus_chart.dart';
+
+part 'position_details.dart';
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key});
@@ -341,19 +345,17 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final holdings = state.holdings;
-    final invested = holdings.fold<double>(
-      0,
-      (sum, holding) => sum + holding.investedEuro,
-    );
-    final currentValue = holdings.fold<double>(0, (sum, holding) {
-      final instrument = state.instrumentById(holding.instrumentId);
-      if (instrument == null) {
-        return sum;
-      }
-      return sum + instrument.euroPrice * holding.quantity;
-    });
-    final result = currentValue - invested;
-    final resultPercent = invested == 0 ? 0.0 : result / invested * 100;
+    final positions = portfolioPositions(holdings, state.instrumentById);
+    final invested = positions.fold(0.0, (sum, p) => sum + p.investedEuro);
+    final currentValue = positions.any((p) => p.currentValueEuro == null)
+        ? null
+        : positions.fold(0.0, (sum, p) => sum + p.currentValueEuro!);
+    final result = currentValue == null ? null : currentValue - invested;
+    final resultPercent = result == null
+        ? null
+        : invested == 0
+            ? 0.0
+            : result / invested * 100;
 
     return SafeArea(
       child: RefreshIndicator(
@@ -426,7 +428,7 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
               ),
               const SizedBox(height: 22),
             ],
-            const _SectionTitle(title: 'Positionen'),
+            _SectionTitle(title: 'Positionen', trailing: '${positions.length}'),
             const SizedBox(height: 12),
             if (holdings.isEmpty)
               _EmptyState(
@@ -437,10 +439,10 @@ class _PortfolioScreenState extends State<PortfolioScreen> {
                 onAction: () => _showAddHoldingSheet(context, state),
               )
             else
-              ...holdings.map(
-                (holding) => Padding(
+              ...positions.map(
+                (position) => Padding(
                   padding: const EdgeInsets.only(bottom: 10),
-                  child: _HoldingCard(holding: holding),
+                  child: _PositionCard(position: position),
                 ),
               ),
           ],
@@ -1062,6 +1064,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 value: _showZones,
                 onChanged: (value) => setState(() => _showZones = value),
               ),
+              ForecastReviewButton(instrument: instrument, history: state.history),
               const SizedBox(height: 12),
               _MarketRangeCard(instrument: instrument),
               const SizedBox(height: 26),
@@ -1394,13 +1397,21 @@ class _DataNotice extends StatelessWidget {
               'OpenFIGI oder Kraken je nach Anfrage Suchbegriffe, Kennungen, '
               'Zeiträume oder Währungspaare. Die App prüft Kurse für Depot, '
               'Favoriten und Chart-Hinweise beim Start und alle fünf Minuten, '
-              'solange die App im Vordergrund ist.'),
+              'solange die App im Vordergrund ist. Für ausdrücklich aktivierte '
+              'Hintergrundhinweise prüft Android ausgewählte Werte auch bei '
+              'geschlossener App. Dabei können mobile Daten anfallen.'),
           SizedBox(height: 10),
-          Text('Beim Öffnen der Depotnachrichten erhält Google News Firmennamen '
+          Text('Bei der Nachrichtensuche und aktivierten Unternehmensmeldungen '
+              'erhält Google News Firmennamen '
               'und Yahoo Finance Börsensymbole. Anbieter sehen bei der Verbindung '
               'deine IP-Adresse und können Rückschlüsse auf dein Interesse an '
               'Werten ziehen. Kaufpreis und Stückzahl werden dabei nicht übertragen. '
               'Beim Öffnen eines Artikels gelten die Hinweise der jeweiligen Website.'),
+          SizedBox(height: 10),
+          Text('Englische Überschriften werden mit Google ML Kit auf dem Gerät '
+              'übersetzt. Das Sprachmodell wird bei Bedarf über WLAN geladen. '
+              'Google kann technische Nutzungs- und Diagnosedaten erhalten. '
+              'Prüfe bei Zweifeln den Originaltext.'),
           SizedBox(height: 16),
           Text('Fehlerberichte', style: TextStyle(color: AppPalette.lime)),
           SizedBox(height: 6),
@@ -2164,14 +2175,14 @@ class _PortfolioSummary extends StatelessWidget {
     required this.resultPercent,
   });
 
-  final double currentValue;
+  final double? currentValue;
   final double invested;
-  final double result;
-  final double resultPercent;
+  final double? result;
+  final double? resultPercent;
 
   @override
   Widget build(BuildContext context) {
-    final positive = result >= 0;
+    final positive = (result ?? 0) >= 0;
     return Container(
       padding: const EdgeInsets.all(22),
       decoration: BoxDecoration(
@@ -2192,7 +2203,7 @@ class _PortfolioSummary extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            euro(currentValue),
+            currentValue == null ? 'Kurs fehlt' : euro(currentValue!),
             style: const TextStyle(
               color: AppPalette.ink,
               fontSize: 34,
@@ -2209,10 +2220,14 @@ class _PortfolioSummary extends StatelessWidget {
               Expanded(
                 child: _DarkMetric(
                   label: 'ERGEBNIS',
-                  value:
-                      '${result >= 0 ? '+' : ''}${euro(result)} · ${percentage(resultPercent, signed: true)}',
-                  valueColor:
-                      positive ? AppPalette.lime : const Color(0xFFFF8791),
+                  value: result == null
+                      ? '–'
+                      : '${positive ? '+' : ''}${euro(result!)} · ${percentage(resultPercent!, signed: true)}',
+                  valueColor: result == null
+                      ? AppPalette.muted
+                      : positive
+                          ? AppPalette.lime
+                          : const Color(0xFFFF8791),
                 ),
               ),
             ],
@@ -2261,138 +2276,6 @@ class _DarkMetric extends StatelessWidget {
   }
 }
 
-class _HoldingCard extends StatelessWidget {
-  const _HoldingCard({required this.holding});
-
-  final Holding holding;
-
-  @override
-  Widget build(BuildContext context) {
-    final state = AppScope.of(context);
-    final instrument = state.instrumentById(holding.instrumentId);
-    if (instrument == null) {
-      return _SurfaceCard(
-        child: Row(
-          children: [
-            const Expanded(
-              child: Text(
-                'Wertpapierdaten werden beim nächsten Online-Abruf ergänzt.',
-                style: TextStyle(color: AppPalette.muted),
-              ),
-            ),
-            IconButton(
-              tooltip: 'Position löschen',
-              onPressed: () => state.removeHolding(holding.id),
-              icon: const Icon(Icons.delete_outline_rounded),
-            ),
-          ],
-        ),
-      );
-    }
-    final current = instrument.euroPrice * holding.quantity;
-    final result = current - holding.investedEuro;
-    final resultPercent =
-        holding.investedEuro == 0 ? 0.0 : result / holding.investedEuro * 100;
-    final positive = result >= 0;
-
-    return _SurfaceCard(
-      onTap: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(
-          builder: (_) => AnalysisScreen(instrument: instrument),
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              _TickerBadge(ticker: instrument.ticker),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      instrument.name,
-                      style: const TextStyle(
-                        color: AppPalette.ink,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      '${number(holding.quantity)} Stück · Kauf ${shortDate(holding.purchaseDate)}',
-                      style: const TextStyle(
-                        color: AppPalette.muted,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              IconButton(
-                tooltip: 'Position löschen',
-                onPressed: () => state.removeHolding(holding.id),
-                icon: const Icon(Icons.delete_outline_rounded),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          const Divider(height: 1, color: AppPalette.line),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _MiniMetric(
-                  label: 'KAUFPREIS',
-                  value: euro(holding.purchasePriceEuro),
-                ),
-              ),
-              Expanded(
-                child: _MiniMetric(label: 'WERT', value: euro(current)),
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'ERGEBNIS',
-                      style: TextStyle(
-                        color: AppPalette.muted,
-                        fontSize: 8,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '${result >= 0 ? '+' : ''}${euro(result)} · '
-                      '${percentage(resultPercent, signed: true)}',
-                      style: TextStyle(
-                        color: positive ? AppPalette.limeDark : AppPalette.red,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Align(
-            alignment: Alignment.centerLeft,
-            child: Text(
-              'Kursstand ${dateTimeText(instrument.dataTimestamp)} · ${instrument.dataSource}',
-              style: const TextStyle(
-                color: AppPalette.muted,
-                fontSize: 10,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
 
 class _HistoryTile extends StatelessWidget {
   const _HistoryTile({required this.snapshot, required this.instrument});
@@ -2535,7 +2418,8 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-Future<void> _showAddHoldingSheet(BuildContext context, AppState state) {
+Future<void> _showAddHoldingSheet(BuildContext context, AppState state,
+    {Holding? editing, Instrument? forInstrument}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -2543,13 +2427,20 @@ Future<void> _showAddHoldingSheet(BuildContext context, AppState state) {
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
     ),
-    builder: (_) => _AddHoldingSheet(state: state),
+    builder: (_) => _AddHoldingSheet(
+      state: state,
+      editing: editing,
+      forInstrument: forInstrument,
+    ),
   );
 }
 
 class _AddHoldingSheet extends StatefulWidget {
-  const _AddHoldingSheet({required this.state});
+  const _AddHoldingSheet(
+      {required this.state, this.editing, this.forInstrument});
   final AppState state;
+  final Holding? editing;
+  final Instrument? forInstrument;
 
   @override
   State<_AddHoldingSheet> createState() => _AddHoldingSheetState();
@@ -2560,6 +2451,9 @@ class _AddHoldingSheetState extends State<_AddHoldingSheet> {
   final searchController = TextEditingController();
   final priceController = TextEditingController();
   final quantityController = TextEditingController();
+  final feeController = TextEditingController();
+  String? formError;
+  var saving = false;
   final noteController = TextEditingController();
   Timer? searchTimer;
   var searchRequest = 0;
@@ -2570,12 +2464,29 @@ class _AddHoldingSheetState extends State<_AddHoldingSheet> {
   var purchaseDate = DateTime.now();
 
   @override
+  void initState() {
+    super.initState();
+    final purchase = widget.editing;
+    if (purchase == null) {
+      selectedInstrument = widget.forInstrument;
+      return;
+    }
+    selectedInstrument = state.instrumentById(purchase.instrumentId);
+    priceController.text = _purchaseNumber(purchase.purchasePriceEuro);
+    quantityController.text = _purchaseNumber(purchase.quantity);
+    feeController.text = _purchaseNumber(purchase.purchaseFeeEuro);
+    noteController.text = purchase.note;
+    purchaseDate = purchase.purchaseDate;
+  }
+
+  @override
   void dispose() {
     searchTimer?.cancel();
     searchRequest++;
     searchController.dispose();
     priceController.dispose();
     quantityController.dispose();
+    feeController.dispose();
     noteController.dispose();
     super.dispose();
   }
@@ -2604,122 +2515,128 @@ class _AddHoldingSheetState extends State<_AddHoldingSheet> {
               ),
             ),
             const SizedBox(height: 22),
-            const Text(
-              'Position hinzufügen',
-              style: TextStyle(
+            Text(
+              widget.editing == null
+                  ? 'Position hinzufügen'
+                  : 'Kauf bearbeiten',
+              style: const TextStyle(
                 color: AppPalette.ink,
                 fontSize: 24,
                 fontWeight: FontWeight.w900,
               ),
             ),
             const SizedBox(height: 18),
-            TextField(
-              key: const ValueKey('holding-instrument-search'),
-              controller: searchController,
-              textInputAction: TextInputAction.search,
-              onChanged: (value) {
-                searchTimer?.cancel();
-                final query = value.trim();
-                final request = ++searchRequest;
-                if (query.isEmpty) {
+            if (widget.editing != null || widget.forInstrument != null)
+              Text(selectedInstrument?.name ?? widget.editing!.instrumentId)
+            else ...[
+              TextField(
+                key: const ValueKey('holding-instrument-search'),
+                controller: searchController,
+                textInputAction: TextInputAction.search,
+                onChanged: (value) {
+                  searchTimer?.cancel();
+                  final query = value.trim();
+                  final request = ++searchRequest;
+                  if (query.isEmpty) {
+                    setState(() {
+                      isSearching = false;
+                      searchError = null;
+                      selectedInstrument = null;
+                      searchResults =
+                          state.marketData.instruments.take(5).toList();
+                    });
+                    return;
+                  }
                   setState(() {
-                    isSearching = false;
+                    isSearching = true;
                     searchError = null;
                     selectedInstrument = null;
-                    searchResults =
-                        state.marketData.instruments.take(5).toList();
                   });
-                  return;
-                }
-                setState(() {
-                  isSearching = true;
-                  searchError = null;
-                  selectedInstrument = null;
-                });
-                searchTimer = Timer(
-                  const Duration(milliseconds: 450),
-                  () async {
-                    try {
-                      final results = await state.searchInstruments(query);
-                      if (!mounted || request != searchRequest) {
-                        return;
+                  searchTimer = Timer(
+                    const Duration(milliseconds: 450),
+                    () async {
+                      try {
+                        final results = await state.searchInstruments(query);
+                        if (!mounted || request != searchRequest) {
+                          return;
+                        }
+                        setState(() {
+                          searchResults = results;
+                          isSearching = false;
+                        });
+                      } on Object {
+                        if (!mounted || request != searchRequest) {
+                          return;
+                        }
+                        setState(() {
+                          searchResults = const [];
+                          isSearching = false;
+                          searchError =
+                              'Die Wertpapiersuche ist gerade nicht erreichbar.';
+                        });
                       }
-                      setState(() {
-                        searchResults = results;
-                        isSearching = false;
-                      });
-                    } on Object {
-                      if (!mounted || request != searchRequest) {
-                        return;
-                      }
-                      setState(() {
-                        searchResults = const [];
-                        isSearching = false;
-                        searchError =
-                            'Die Wertpapiersuche ist gerade nicht erreichbar.';
-                      });
-                    }
-                  },
-                );
-              },
-              decoration: InputDecoration(
-                labelText: 'Wertpapier suchen',
-                hintText: 'ISIN, Name oder Ticker',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: searchController.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Suche leeren',
-                        onPressed: () {
-                          searchTimer?.cancel();
-                          searchRequest++;
-                          searchController.clear();
-                          setState(() {
-                            isSearching = false;
-                            searchError = null;
-                            selectedInstrument = null;
-                            searchResults =
-                                state.marketData.instruments.take(5).toList();
-                          });
-                        },
-                        icon: const Icon(Icons.close_rounded),
-                      ),
+                    },
+                  );
+                },
+                decoration: InputDecoration(
+                  labelText: 'Wertpapier suchen',
+                  hintText: 'ISIN, Name oder Ticker',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: searchController.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Suche leeren',
+                          onPressed: () {
+                            searchTimer?.cancel();
+                            searchRequest++;
+                            searchController.clear();
+                            setState(() {
+                              isSearching = false;
+                              searchError = null;
+                              selectedInstrument = null;
+                              searchResults =
+                                  state.marketData.instruments.take(5).toList();
+                            });
+                          },
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                ),
               ),
-            ),
-            const SizedBox(height: 10),
-            if (isSearching)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 18),
-                child: Center(
-                  child: CircularProgressIndicator(strokeWidth: 2),
-                ),
-              )
-            else if (searchError != null)
-              _StatusNotice(
-                icon: Icons.cloud_off_rounded,
-                text: searchError!,
-              )
-            else if (searchResults.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text(
-                  'Kein Wertpapier gefunden.',
-                  style: TextStyle(color: AppPalette.muted),
-                ),
-              )
-            else
-              ...searchResults.take(5).map(
-                    (instrument) => Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: _HoldingInstrumentOption(
-                        instrument: instrument,
-                        selected: selectedInstrument?.id == instrument.id,
-                        onSelected: () => setState(
-                          () => selectedInstrument = instrument,
+              const SizedBox(height: 10),
+              if (isSearching)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 18),
+                  child: Center(
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else if (searchError != null)
+                _StatusNotice(
+                  icon: Icons.cloud_off_rounded,
+                  text: searchError!,
+                )
+              else if (searchResults.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 12),
+                  child: Text(
+                    'Kein Wertpapier gefunden.',
+                    style: TextStyle(color: AppPalette.muted),
+                  ),
+                )
+              else
+                ...searchResults.take(5).map(
+                      (instrument) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _HoldingInstrumentOption(
+                          instrument: instrument,
+                          selected: selectedInstrument?.id == instrument.id,
+                          onSelected: () => setState(
+                            () => selectedInstrument = instrument,
+                          ),
                         ),
                       ),
                     ),
-                  ),
+            ],
             const SizedBox(height: 12),
             Row(
               children: [
@@ -2749,6 +2666,18 @@ class _AddHoldingSheetState extends State<_AddHoldingSheet> {
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('holding-fee'),
+              controller: feeController,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Kaufgebühren in € (optional)',
+                hintText: '0,00',
+                helperText: 'Einmalig für den gesamten Kauf',
+              ),
             ),
             const SizedBox(height: 12),
             _SurfaceCard(
@@ -2806,53 +2735,72 @@ class _AddHoldingSheetState extends State<_AddHoldingSheet> {
               ),
             ),
             const SizedBox(height: 18),
+            if (formError != null) ...[
+              Text(formError!, style: const TextStyle(color: AppPalette.red)),
+              const SizedBox(height: 8),
+            ],
             FilledButton(
-              onPressed: () async {
-                final instrument = selectedInstrument;
-                if (instrument == null) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Bitte zuerst ein Wertpapier auswählen.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                final price = double.tryParse(
-                  priceController.text.trim().replaceAll(',', '.'),
-                );
-                final quantity = double.tryParse(
-                  quantityController.text.trim().replaceAll(',', '.'),
-                );
-                if (price == null ||
-                    price <= 0 ||
-                    quantity == null ||
-                    quantity <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'Bitte Kaufpreis und Stückzahl prüfen.',
-                      ),
-                    ),
-                  );
-                  return;
-                }
-                await state.addHolding(
-                  Holding(
-                    id: 'holding-${DateTime.now().microsecondsSinceEpoch}',
-                    instrumentId: instrument.id,
-                    purchaseDate: purchaseDate,
-                    purchasePriceEuro: price,
-                    quantity: quantity,
-                    note: noteController.text.trim(),
-                  ),
-                );
-                if (context.mounted) {
-                  Navigator.of(context).pop();
-                }
-              },
-              child: const Text('Position speichern'),
+              onPressed: saving
+                  ? null
+                  : () async {
+                      final id = widget.editing?.instrumentId ??
+                          selectedInstrument?.id;
+                      final price = parsePurchaseAmount(priceController.text);
+                      final quantity =
+                          parsePurchaseAmount(quantityController.text);
+                      final fee =
+                          parsePurchaseAmount(feeController.text, fee: true);
+                      if (id == null ||
+                          price == null ||
+                          quantity == null ||
+                          fee == null) {
+                        setState(() {
+                          formError = id == null
+                              ? 'Bitte zuerst ein Wertpapier auswählen.'
+                              : fee == null
+                                  ? 'Kaufgebühren müssen mindestens 0 € betragen und dürfen höchstens zwei Nachkommastellen haben.'
+                                  : 'Bitte positive Werte für Kaufpreis und Stückzahl ohne Tausendertrennzeichen eingeben.';
+                        });
+                        return;
+                      }
+                      setState(() {
+                        saving = true;
+                        formError = null;
+                      });
+                      final purchase = Holding(
+                        id: widget.editing?.id ??
+                            'holding-${DateTime.now().microsecondsSinceEpoch}',
+                        instrumentId: id,
+                        purchaseDate: purchaseDate,
+                        purchasePriceEuro: price,
+                        quantity: quantity,
+                        purchaseFeeEuro: fee,
+                        note: noteController.text.trim(),
+                      );
+                      try {
+                        if (widget.editing == null) {
+                          await state.addHolding(purchase);
+                        } else {
+                          await state.updateHolding(purchase);
+                        }
+                      } on Object {
+                        if (mounted) {
+                          setState(() {
+                            saving = false;
+                            formError =
+                                'Speichern fehlgeschlagen. Bitte erneut versuchen.';
+                          });
+                        }
+                        return;
+                      }
+                      if (context.mounted &&
+                          ModalRoute.of(context)?.isCurrent == true) {
+                        Navigator.of(context).pop();
+                      }
+                    },
+              child: Text(widget.editing == null
+                  ? 'Position speichern'
+                  : 'Änderungen speichern'),
             ),
           ],
         ),

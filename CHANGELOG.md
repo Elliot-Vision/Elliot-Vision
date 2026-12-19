@@ -1,3 +1,12 @@
+# 0.7.0+11 – 19. Dezember 2026
+
+- EV-024 übersetzt englische Schlagzeilen lokal und erklärt Finanzbegriffe.
+- EV-022 und EV-023 gruppieren Depotkäufe mit eigener Detailseite und optionaler Gebühr je Kauf.
+- Unternehmensmeldungen, Ruhezeiten und optionale Android-Hintergrundprüfungen je Wert.
+- Historische Prüfung bullischer und bärischer Szenarien sowie gespeicherter Prognosen.
+- Die Anzeige des Kerzenintervalls berücksichtigt die tatsächlich gelieferten Daten.
+- Das signierte Testupdate erfordert einen höheren Android-Versionscode als 1006.
+
 # 0.6.1+10 - 18. Dezember 2026
 
 - Firebase Crashlytics für Android und gefilterte Flutter-Fehlerberichte.

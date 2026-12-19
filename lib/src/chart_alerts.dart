@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 
 import 'formatters.dart';
 import 'models.dart';
+import 'news_models.dart';
 import 'quote_quality.dart';
 
 enum AlertType {
@@ -14,7 +15,8 @@ enum AlertType {
   invalidation('Invalidierung'),
   scenario('Hauptszenario'),
   wave('Wellenzählung'),
-  probability('Szenariowahrscheinlichkeit');
+  probability('Szenariowahrscheinlichkeit'),
+  company('Wichtige Unternehmensmeldungen');
 
   const AlertType(this.label);
   final String label;
@@ -27,6 +29,10 @@ class AlertSettings {
     this.probabilityPoints = 10,
     this.cooldownMinutes = 30,
     this.deviceNotifications = false,
+    this.background = false,
+    this.quietFrom = 22,
+    this.quietUntil = 7,
+    this.quiet = false,
   });
 
   final Set<AlertType> types;
@@ -34,6 +40,20 @@ class AlertSettings {
   final int probabilityPoints;
   final int cooldownMinutes;
   final bool deviceNotifications;
+  final bool background;
+  final int quietFrom;
+  final int quietUntil;
+  final bool quiet;
+
+  bool get runsInBackground =>
+      deviceNotifications && background && types.isNotEmpty;
+  bool mutedAt(DateTime time) {
+    if (!quiet || quietFrom == quietUntil) return false;
+    final hour = time.toLocal().hour;
+    return quietFrom < quietUntil
+        ? hour >= quietFrom && hour < quietUntil
+        : hour >= quietFrom || hour < quietUntil;
+  }
 
   Map<String, Object?> toJson() => {
         'types': types.map((type) => type.name).toList(),
@@ -41,6 +61,10 @@ class AlertSettings {
         'probabilityPoints': probabilityPoints,
         'cooldownMinutes': cooldownMinutes,
         'deviceNotifications': deviceNotifications,
+        'background': background,
+        'quiet': quiet,
+        'quietFrom': quietFrom,
+        'quietUntil': quietUntil,
       };
 
   factory AlertSettings.fromJson(Map<String, Object?> json) {
@@ -56,6 +80,11 @@ class AlertSettings {
       probabilityPoints: points.clamp(1, 30),
       cooldownMinutes: minutes.clamp(5, 240),
       deviceNotifications: json['deviceNotifications'] == true,
+      background:
+          json['background'] == true && json['deviceNotifications'] == true,
+      quiet: json['quiet'] == true,
+      quietFrom: ((json['quietFrom'] as num?)?.toInt() ?? 22).clamp(0, 23),
+      quietUntil: ((json['quietUntil'] as num?)?.toInt() ?? 7).clamp(0, 23),
     );
   }
 }
@@ -125,6 +154,8 @@ class ChartAlertBook {
   final _settings = <String, AlertSettings>{};
   final _references = <String, Map<String, _Reference>>{};
   final _history = <ChartAlert>[];
+  final _newsCursor = <String, DateTime>{};
+  bool get backgroundEnabled => _settings.values.any((s) => s.runsInBackground);
 
   Set<String> get instrumentIds => Set.unmodifiable(_settings.keys);
   List<ChartAlert> get history => List.unmodifiable(_history);
@@ -133,12 +164,94 @@ class ChartAlertBook {
       _settings[instrumentId] ?? const AlertSettings();
 
   void configure(String instrumentId, AlertSettings settings) {
+    if (!settings.types.contains(AlertType.company)) {
+      _newsCursor.remove(instrumentId);
+    } else {
+      _newsCursor.putIfAbsent(instrumentId, () => DateTime.now().toUtc());
+    }
     if (settings.types.isEmpty) {
       _settings.remove(instrumentId);
       _references.remove(instrumentId);
       return;
     }
     _settings[instrumentId] = AlertSettings.fromJson(settings.toJson());
+  }
+
+  /// Never replay an existing week's worth of articles when enabling alerts.
+  List<ChartAlert> observeNews(
+      Instrument stock, List<NewsItem> items, DateTime now) {
+    if (stock.assetType != AssetType.stock ||
+        !settingsFor(stock.id).types.contains(AlertType.company)) {
+      return [];
+    }
+    final since = _newsCursor.putIfAbsent(stock.id, () => now.toUtc());
+    final recent = items
+        .where((item) =>
+            item.level == NewsLevel.review &&
+            !item.uncertain &&
+            item.publishedAt.isAfter(since) &&
+            !item.publishedAt.isAfter(now))
+        .toList()
+      ..sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+    if (recent.isEmpty) return [];
+    final current = recent.first;
+    final last = _history
+        .where((e) => e.instrumentId == stock.id && e.type == AlertType.company)
+        .firstOrNull;
+    if (last != null &&
+        now.difference(last.createdAt) <
+            Duration(minutes: settingsFor(stock.id).cooldownMinutes)) {
+      return [];
+    }
+    _newsCursor[stock.id] = current.publishedAt;
+    final event = ChartAlert(
+      id: jsonEncode(
+          [stock.id, 'company', current.publishedAt.millisecondsSinceEpoch]),
+      instrumentId: stock.id,
+      instrumentName: stock.name,
+      venue: stock.defaultVenue,
+      timeframe: stock.timeframe,
+      type: AlertType.company,
+      message: '${current.topic} · ${current.publisher}\n${current.reason}',
+      priceEuro: stock.euroPrice,
+      quoteTime: current.publishedAt,
+      createdAt: now,
+      qualityLabel: 'Genauer prüfen',
+    );
+    _history.insert(0, event);
+    if (_history.length > maxHistory) _history.length = maxHistory;
+    return [event];
+  }
+
+  /// Only advance newer references for instruments that are still watched.
+  /// The UI owns settings, portfolio data and all edits to those settings.
+  void mergeChecks(ChartAlertBook changes) {
+    for (final id in changes.instrumentIds) {
+      if (!settingsFor(id).runsInBackground) continue;
+      final refs = _references.putIfAbsent(id, () => {});
+      changes._references[id]?.forEach((key, ref) {
+        if (refs[key] == null || ref.stamp.isAfter(refs[key]!.stamp)) {
+          refs[key] = ref;
+        }
+      });
+      final cursor = changes._newsCursor[id];
+      if (cursor != null &&
+          _newsCursor[id] != null &&
+          cursor.isAfter(_newsCursor[id]!)) {
+        _newsCursor[id] = cursor;
+      }
+    }
+    final known = _history.map((e) => e.id).toSet();
+    for (final entry in changes.history) {
+      final config = settingsFor(entry.instrumentId);
+      if (config.runsInBackground &&
+          config.types.contains(entry.type) &&
+          known.add(entry.id)) {
+        _history.add(entry);
+      }
+    }
+    _history.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    if (_history.length > maxHistory) _history.length = maxHistory;
   }
 
   List<ChartAlert> observe(
@@ -213,10 +326,19 @@ class ChartAlertBook {
               charts.map((key, reference) => MapEntry(key, reference.toJson())),
             )),
         'history': _history.map((alert) => alert.toJson()).toList(),
+        'newsCursor': _newsCursor
+            .map((id, time) => MapEntry(id, time.toUtc().toIso8601String())),
       };
 
   factory ChartAlertBook.fromJson(Map<String, Object?> json) {
     final book = ChartAlertBook();
+    final cursors = json['newsCursor'];
+    if (cursors is Map<String, Object?>) {
+      for (final entry in cursors.entries) {
+        final time = DateTime.tryParse(entry.value.toString());
+        if (time != null) book._newsCursor[entry.key] = time;
+      }
+    }
     final settings = json['settings'];
     final references = json['references'];
     if (settings is Map<String, Object?>) {

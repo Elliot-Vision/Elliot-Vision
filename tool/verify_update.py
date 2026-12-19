@@ -17,8 +17,10 @@ def verify_identity(badging, certificates):
     if not badging.startswith("package: name='" + PACKAGE + "'"):
         raise ValueError("Falsches Android-Paket")
     version = re.search(r"versionCode='(\d+)'", badging)
-    if not version or int(version.group(1)) <= 1005:
+    if not version or int(version.group(1)) <= 1006:
         raise ValueError("Versionscode zu niedrig")
+    if "versionName='0.7.0'" not in badging.splitlines()[0]:
+        raise ValueError("Falsche App-Version")
     # Human-readable signer labels differ across Android build-tools versions.
     # Hash the actual DER certificate returned by a successful APK verification.
     blocks = re.findall(r"-----BEGIN CERTIFICATE-----(.*?)-----END CERTIFICATE-----",

@@ -48,7 +48,7 @@ class LiveMarketDataRepository implements MarketDataRepository {
 
   static const _headers = <String, String>{
     'Accept': 'application/json',
-    'User-Agent': 'ElliottVision/0.6.1 (Android; personal beta)',
+    'User-Agent': 'ElliottVision/0.7.0 (Android; personal beta)',
   };
 
   @override
@@ -587,6 +587,8 @@ class LiveMarketDataRepository implements MarketDataRepository {
     final delay = meta['exchangeDataDelayedBy'];
     final reportedDelay =
         delay is num && delay.isFinite && delay >= 0 ? delay > 0 : null;
+    // Yahoo can return quarterly bars for a monthly "max" request.
+    final interval = meta['dataGranularity'];
 
     return Instrument(
       id: candidate.idOverride ?? candidate.symbol.toLowerCase(),
@@ -608,6 +610,10 @@ class LiveMarketDataRepository implements MarketDataRepository {
       candlesEuro: _extractCandles(result, conversion: conversion),
       assetType: candidate.assetType,
       timeframe: timeframe,
+      dataInterval: interval is String &&
+              const {'5m', '30m', '1d', '1wk', '1mo', '3mo'}.contains(interval)
+          ? interval
+          : timeframe.interval,
       dataSource: 'Yahoo Finance · $venue · ${candidate.symbol}',
       dataDelay: hasQuoteTime
           ? _dataDelayText(reportedDelay)

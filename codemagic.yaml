@@ -29,6 +29,23 @@ definitions:
           tool/test_firebase_android.py \
           tool/verify_update.py \
           tool/android/CrashReports.kt \
+          tool/android/QuoteJob.kt \
+          tool/android/NewsTranslation.kt \
+          assets/google_translate.png \
+          lib/src/background_checks.dart \
+          lib/src/forecast_review.dart \
+          lib/src/forecast_screen.dart \
+          lib/src/news_translation.dart \
+          lib/src/portfolio.dart \
+          lib/src/position_details.dart \
+          test/background_checks_test.dart \
+          test/forecast_review_test.dart \
+          test/news_translation_test.dart \
+          test/portfolio_test.dart \
+          tool/check_extra_reference.py \
+          tool/check_forecast_review.dart \
+          tool/test_extra_reference.py \
+          tool/test_verify_update.py \
           lib/elliott_vision.dart \
           lib/src/alert_screens.dart \
           lib/src/analysis_engine.dart \
@@ -118,7 +135,7 @@ workflows:
         script: |
           set -eu
           number=$((1001 + BUILD_NUMBER))
-          test "$number" -gt 1005
+          test "$number" -gt 1006
           flutter build apk --debug --no-pub --build-number="$number"
           python3 tool/verify_update.py build/app/outputs/flutter-apk/app-debug.apk
           shasum -a 256 build/app/outputs/flutter-apk/app-debug.apk > build/app/outputs/flutter-apk/app-debug.apk.sha256

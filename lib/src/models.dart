@@ -690,6 +690,7 @@ class Holding {
     required this.purchaseDate,
     required this.purchasePriceEuro,
     required this.quantity,
+    this.purchaseFeeEuro = 0,
     this.note = '',
   });
 
@@ -698,9 +699,11 @@ class Holding {
   final DateTime purchaseDate;
   final double purchasePriceEuro;
   final double quantity;
+  /// One-off charge for this purchase, independent of the number of shares.
+  final double purchaseFeeEuro;
   final String note;
 
-  double get investedEuro => purchasePriceEuro * quantity;
+  double get investedEuro => purchasePriceEuro * quantity + purchaseFeeEuro;
 
   Map<String, Object?> toJson() => {
         'id': id,
@@ -708,6 +711,7 @@ class Holding {
         'purchaseDate': purchaseDate.toIso8601String(),
         'purchasePriceEuro': purchasePriceEuro,
         'quantity': quantity,
+        'purchaseFeeEuro': purchaseFeeEuro,
         'note': note,
       };
 
@@ -718,6 +722,7 @@ class Holding {
       purchaseDate: DateTime.parse(json['purchaseDate']! as String),
       purchasePriceEuro: (json['purchasePriceEuro']! as num).toDouble(),
       quantity: (json['quantity']! as num).toDouble(),
+      purchaseFeeEuro: (json['purchaseFeeEuro'] as num?)?.toDouble() ?? 0,
       note: (json['note'] as String?) ?? '',
     );
   }

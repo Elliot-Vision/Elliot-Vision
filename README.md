@@ -1,12 +1,39 @@
-# Elliott Vision – Android Beta 0.6.1
+# Elliott Vision – private Android-Beta 0.7.0
 
-[Firebase, Fehlerberichte und Update-Prüfung](FIREBASE.md) · Basis 0.6.0 (1004).
+[Firebase, Fehlerberichte und Update-Prüfung](FIREBASE.md) · Basis 0.6.1 (1006).
 
 Elliott Vision ist eine Flutter-App zum transparenten Vergleichen mehrerer
-Elliott-Wellen-Szenarien. Version 0.6.1 baut auf dem Entwicklungsstand
-`8a46b8f` der signierten Beta 0.6.0 (Build 1004) auf. Der Speicherstand
-bleibt im bisherigen Format. Unter **Wissen → Daten und Risiken** erklärt
+Elliott-Wellen-Szenarien. Version 0.7.0 baut auf dem Entwicklungsstand
+`a09109d` auf und liest bisherige Käufe und Alarme weiter ein.
+Unter **Wissen → Daten und Risiken** erklärt
 die App die lokalen Daten, externen Abrufe und Grenzen der Auswertung.
+
+## Depot und Einzelkäufe
+
+Ein Tipp auf eine Position öffnet eine eigene Seite. Sie zeigt die Gesamtsumme
+und die einzelnen Käufe. Käufe lassen sich hinzufügen, bearbeiten oder löschen.
+Zurück führt wieder ins Depot. Die App gruppiert nach gültiger ISIN, sonst nach
+der bisherigen Instrument-ID. Die Bewertung nutzt den Kurs des jeweiligen
+Handelsplatzes. Fehlt ein Kurs, bleibt die Bewertung als unvollständig erkennbar.
+
+Die optionale Kaufgebühr fällt einmal pro Kauf an. Zwei Aktien zu je 100 € mit
+3 € Gebühr ergeben 203 € Einsatz und einen Einstand von 101,50 € pro Stück.
+Die Gebühr verringert auch das angezeigte Ergebnis. Alte Käufe starten mit 0 € Gebühr.
+
+## Szenarien im Rücktest
+
+In der Analyse vergleicht **Szenarien im Rücktest** bullische und bärische
+Verläufe getrennt. Ab 20 Kerzen berechnet die App alle fünf Kerzen mit den
+bis dahin verfügbaren Daten neue Szenarien. Sie prüft, welche Marke in den
+folgenden fünf Kerzen zuerst erreicht wurde. Die jüngste, möglicherweise
+laufende Kerze bleibt außen vor. Die Zeitfenster überschneiden sich nicht.
+
+Offene und mehrdeutige Fälle sind keine Treffer. Bereits beim Start ungültige
+Szenarien stehen separat. Erst ab zehn gültigen Fällen erscheint eine Quote.
+Die App stellt auch die Modellgewichte und passende gespeicherte Analysen mit
+den damaligen Marken dar. Rückwirkende Kursbereinigungen und Datenlücken können
+die Ergebnisse beeinflussen. Die Auswertung misst weder Rendite noch künftige
+Treffsicherheit. Öffentliche Stichprobe mit `dart tool/check_forecast_review.dart`.
 
 ## Depotnachrichten
 
@@ -31,8 +58,17 @@ Die Einordnung nutzt Überschriften und Metadaten. Sie kann Ereignisse
 übersehen oder falsch einordnen. Der Quellenlink öffnet den Artikel extern,
 bei Google News über dessen Weiterleitung. Veröffentlichungszeit und letzter
 Abruf sind getrennt. Es werden keine Artikel, Depotmengen oder Kaufpreise an
-einen eigenen Analysedienst geschickt. Nachrichten werden nicht gespeichert
-und lösen keine Chart-Hinweise aus.
+einen eigenen Analysedienst geschickt. Bei aktivierten Unternehmensmeldungen
+speichert der lokale Verlauf die Einordnung, Quelle und Zeit der Meldung.
+
+Englische Überschriften übersetzt Google ML Kit auf dem Gerät ins Deutsche.
+Das Sprachmodell wird bei Bedarf über WLAN geladen. Die App erklärt häufige
+Fachbegriffe und bietet die Originalüberschrift zum Vergleich an. Bei fehlendem
+Modell oder erkannten Widersprüchen etwa bei Beträgen oder Verneinungen zeigt
+sie das Original. Verlinkte Artikel verbleiben beim Herausgeber.
+Das Google-Translate-Kennzeichen folgt den
+[ML-Kit-Hinweisen](https://developers.google.com/ml-kit/language/translation/translation-terms)
+und den [Vorgaben zur Kennzeichnung](https://docs.cloud.google.com/translate/attribution).
 
 Ein optionaler Live-Test mit fünf öffentlichen Beispielaktien ist mit
 `dart run tool/check_stock_news.dart` möglich. Weitere Prüfungen sind im
@@ -57,6 +93,16 @@ Ereignisse und Android-Gerätemeldungen sind anfangs ausgeschaltet.
 Bei geöffneter App wird die zuletzt geladene Ansicht je aktivem Instrument
 alle fünf Minuten abgerufen. Auch manuelle Kursabrufe lösen die Prüfung aus.
 Während einer Pause können zwischenzeitliche Kursbewegungen unentdeckt bleiben.
+Für jede Aktie lässt sich zusätzlich **Wichtige Unternehmensmeldungen** aktivieren.
+Nur neue, als wesentlich eingeordnete Meldungen ohne Unsicherheitsmarkierung
+lösen Hinweise aus. Antippen öffnet die Nachrichten dieser Aktie.
+
+**Auch auf dem Gerät anzeigen** und **Auch im Hintergrund prüfen** schalten
+für diesen Wert einen Android-Auftrag mit Internetzugang ein. Android entscheidet,
+wann er abläuft, frühestens im 15-Minuten-Takt. Energiesparen, fehlendes Netz
+oder erzwungenes Beenden können ihn verzögern oder verhindern. Mobile Daten können
+anfallen. Während der **Ruhezeit** stehen neue Hinweise nur im Verlauf.
+
 Ein Tipp auf eine Meldung öffnet den zugehörigen Chart im ursprünglichen
 Zeitraum. Die letzten 100 Meldungen bleiben mit dem damaligen Kursstand lokal
 gespeichert. Die Bewertung unter **Daten & Nachvollziehbarkeit** erklärt,
@@ -140,4 +186,4 @@ Unterschied zur späteren öffentlichen Version.
 - Der private Android-Keystore wird nur in Codemagic hinterlegt und zusätzlich
   offline gesichert; er gehört niemals in das Repository.
 
-Persönliche Android-Beta · Version `0.6.1` · 18. Dezember 2026
+Persönliche Android-Beta · Version `0.7.0` · 19. Dezember 2026

@@ -1,6 +1,14 @@
 # Elliott Vision – Umsetzungsstatus der zentralen To-do-Liste
 
-Stand 18. Dezember 2026 · 0.6.0 auf Basis von `18ecf6c`
+Stand 19. Dezember 2026 · private Beta 0.7.0 auf Basis von `a09109d`
+
+## Neuerungen seit 0.6.1
+
+- EV-022 bündelt Käufe nach ISIN oder Instrument-ID und öffnet die Gesamtposition samt Einzelkäufen auf einer eigenen Seite.
+- EV-023 berücksichtigt die optionale Kaufgebühr je Buchung in Einstand und Ergebnis.
+- EV-024 ergänzt die lokale Übersetzung englischer Überschriften und Begriffserklärungen. Original und Quellenlink bleiben erreichbar.
+- Der [Rücktest](../README.md#szenarien-im-rücktest) vergleicht beide Richtungen mit historischen Kursen und gespeicherten Analysen.
+- Der [erweiterte Referenzvergleich](REFERENZPRUEFUNG-ERWEITERT.md) prüft ETFs, Kryptowährungen und Wechselkurse.
 
 ## EV-024
 
@@ -17,8 +25,9 @@ Nvidia und Microsoft wurden am 18. Dezember 2026 durchgeführt.
   enthält die Kriterien, Live-Stichproben und den historischen AAPL-Abgleich.
 - EV-020 vergleicht geeignete Kursstände je Chart. Acht Ereignisarten,
   einstellbare Schwellen und Mindestabstände, lokaler Verlauf und optionale
-  Android-Meldungen sind in die App integriert. Die automatische Prüfung läuft
-  im Vordergrund. [Bedienung](../README.md#chart-hinweise)
+  Android-Meldungen sind in die App integriert. Für Aktien kommen wichtige
+  Unternehmensmeldungen hinzu. Ruhezeit und Hintergrundprüfung können je
+  Instrument aktiviert werden. [Bedienung](../README.md#chart-hinweise)
 
 ## Umgesetzt: Analyse-Reiter für Elliott-Wellen und Price Action
 

@@ -1,10 +1,10 @@
-# Elliott Vision 0.6.1 für Android
+# Elliott Vision 0.7.0 für Android
 
 Die Android-Beta verwendet das native Crashlytics-SDK im Projekt `elliott-vision`.
 Der Paketname bleibt `de.elliottvision.elliott_vision`. Es gibt keine neuen
 Benutzerkonten, keine Analytics-Integration und keine Cloud-Kopie des Depots.
 
-## Update von 0.6.0 (1004)
+## Update von 0.6.1 (1006)
 
 In Codemagic **4 - Updatefaehige Test-APK (fester Test-Key)** verwenden.
 Der Workflow verwendet den vorhandenen Testschlüssel. Er erwartet die
@@ -13,11 +13,12 @@ Android-Konfiguration als kompaktes JSON in der geschützten App-Variable
 `google-services.json` gehört nicht ins Repository. Der Build kontrolliert
 Projekt, Android-App und Paket vor der Kompilierung. Danach prüft
 `tool/verify_update.py` die APK auf das Zertifikat von 1004, eine höhere
-Buildnummer als 1005, die Firebase-App-ID und das Crashlytics-SDK.
+Buildnummer als 1006, die Firebase-App-ID und das Crashlytics-SDK.
 
 Nur die APK eines erfolgreichen Update-Workflows über die vorhandene App
 installieren. Bei einer Signaturwarnung abbrechen und die vorhandene App
-behalten. Das lokale Datenformat bleibt unverändert. Der separate Prüfworkflow
+behalten. Bisherige Daten bleiben lesbar. Neue Felder für Gebühren und
+Hintergrundprüfungen sind optional. Der separate Prüfworkflow
 ohne festen Schlüssel dient nur der Entwicklung.
 
 ## Funktionsprüfung

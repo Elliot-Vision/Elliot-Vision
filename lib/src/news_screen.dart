@@ -5,6 +5,7 @@ import 'app.dart';
 import 'formatters.dart';
 import 'models.dart';
 import 'news_models.dart';
+import 'news_translation.dart';
 import 'stock_news.dart';
 
 /// The depot is mounted even while another tab is open. Do not query providers
@@ -65,6 +66,7 @@ class NewsScreen extends StatefulWidget {
 
 class _NewsScreenState extends State<NewsScreen> {
   late final StockNews _source = widget.source ?? StockNews();
+  final _scroll = ScrollController();
   final _reports = <String, NewsReport>{};
   bool _loading = false;
   DateTime? _checked;
@@ -77,12 +79,16 @@ class _NewsScreenState extends State<NewsScreen> {
 
   @override
   void dispose() {
+    _scroll.dispose();
     _source.close();
     super.dispose();
   }
 
   Future<void> _refresh() async {
     if (_loading) return;
+    // A refresh may reorder stocks or replace a long article with an error.
+    // Keep the new status in view even after scrolling to the last source.
+    if (_scroll.hasClients && _scroll.offset > 0) _scroll.jumpTo(0);
     setState(() {
       _loading = true;
       _checked = null;
@@ -136,6 +142,7 @@ class _NewsScreenState extends State<NewsScreen> {
         child: RefreshIndicator(
           onRefresh: _refresh,
           child: ListView(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.fromLTRB(18, 8, 18, 32),
             children: [
@@ -176,6 +183,10 @@ class _NewsScreenState extends State<NewsScreen> {
               const SizedBox(height: 8),
               const Text(
                   'Google News erhält den Firmennamen und Yahoo Finance das Börsensymbol. Stückzahl und Kaufpreis bleiben auf dem Gerät. Links öffnen sich extern.',
+                  style: _small),
+              const SizedBox(height: 8),
+              const Text(
+                  'Google Translate übersetzt englische Überschriften auf dem Gerät. Das Sprachmodell wird bei Bedarf über WLAN geladen (ca. 30 MB). Die verlinkten Artikel bleiben im Original.',
                   style: _small),
             ],
           ),
@@ -234,6 +245,97 @@ class _StockCard extends StatelessWidget {
   }
 }
 
+// A card can move after loading finishes. Bind the future to the individual
+// news item so a late translation can never replace a different headline.
+class _Headline extends StatefulWidget {
+  const _Headline({required this.item, super.key});
+  final NewsItem item;
+
+  @override
+  State<_Headline> createState() => _HeadlineState();
+}
+
+class _HeadlineState extends State<_Headline> {
+  late final _translation = NewsTranslation.forArticle(widget.item);
+  bool _originalVisible = false;
+
+  void _explainTranslation() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Automatische Übersetzung'),
+        scrollable: true,
+        content: const Text(
+          'Diese App enthält Übersetzungen von Google. Sie können Fehler enthalten. '
+          'Für die Einordnung verwenden wir die ursprüngliche Überschrift. '
+          'Prüfe wichtige Angaben immer im Original.\n\n'
+          'Google schließt jede ausdrückliche oder stillschweigende Gewährleistung '
+          'für die Übersetzungen aus. Das betrifft insbesondere Richtigkeit, '
+          'Zuverlässigkeit, Marktgängigkeit, Eignung für einen bestimmten Zweck '
+          'und die Wahrung der Rechte Dritter.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Schließen'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<NewsTranslation>(
+        future: _translation,
+        builder: (context, snapshot) {
+          final german = snapshot.data?.german;
+          final notice = snapshot.data?.notice;
+          return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(german ?? widget.item.title,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        height: 1.35,
+                        fontSize: 16)),
+                if (snapshot.connectionState == ConnectionState.waiting)
+                  const Text('Sprachprüfung auf dem Gerät …', style: _small),
+                if (notice != null) Text(notice, style: _warning),
+                if (german != null) ...[
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        padding: const EdgeInsets.all(6),
+                        child: Image.asset('assets/google_translate.png',
+                            width: 176,
+                            semanticLabel: 'Übersetzt mit Google Translate'),
+                      ),
+                      IconButton(
+                        tooltip: 'Über die Übersetzung',
+                        onPressed: _explainTranslation,
+                        icon: const Icon(Icons.info_outline, size: 18),
+                      ),
+                    ],
+                  ),
+                  TextButton(
+                    onPressed: () =>
+                        setState(() => _originalVisible = !_originalVisible),
+                    child: Text(_originalVisible
+                        ? 'Original ausblenden'
+                        : 'Original anzeigen'),
+                  ),
+                  if (_originalVisible) Text(widget.item.title, style: _small),
+                ],
+              ]);
+        },
+      );
+}
+
 class _Article extends StatelessWidget {
   const _Article({required this.item});
   final NewsItem item;
@@ -264,9 +366,7 @@ class _Article extends StatelessWidget {
       Text('${item.publisher} · ${dateTimeText(item.publishedAt)}',
           style: _small),
       const SizedBox(height: 6),
-      Text(item.title,
-          style: const TextStyle(
-              fontWeight: FontWeight.w600, height: 1.35, fontSize: 16)),
+      _Headline(key: ObjectKey(item), item: item),
       const SizedBox(height: 10),
       if (item.uncertain)
         const Text('Unsicher · Details offen', style: _warning),
@@ -274,6 +374,10 @@ class _Article extends StatelessWidget {
           style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700)),
       const SizedBox(height: 3),
       Text(item.reason, style: _small),
+      if (explainNewsTerm(item.title) case final String term) ...[
+        const SizedBox(height: 6),
+        Text(term, style: _small),
+      ],
       TextButton.icon(
         onPressed: () => _open(context),
         icon: const Icon(Icons.open_in_new_rounded, size: 17),

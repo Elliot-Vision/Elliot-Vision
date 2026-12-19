@@ -5,6 +5,10 @@ build/
 __pycache__/
 *.jks
 *.keystore
+*.p12
+*.dpapi
+*.pfx
+key.properties
 google-services*.json
 Firebase-Testbuild.log
 Firebase-Emulator.log

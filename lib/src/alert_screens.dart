@@ -4,27 +4,34 @@ import 'package:flutter/material.dart';
 
 import 'app.dart';
 import 'app_state.dart';
+import 'background_checks.dart';
 import 'chart_alerts.dart';
 import 'formatters.dart';
 import 'models.dart';
+import 'news_screen.dart';
 import 'quote_quality.dart';
 import 'screens.dart';
 
 const _disclaimer =
     'Analytischer Hinweis · Keine automatische Handelsentscheidung oder Anlageberatung.';
 
-String _quoteLine(ChartAlert alert) =>
-    '${euro(alert.priceEuro)} · ${alert.venue} · ${alert.timeframe.label}\n'
-    'Kurs vom ${dateTimeText(alert.quoteTime)}\n'
-    'Bei Meldung: ${alert.qualityLabel}';
+String _quoteLine(ChartAlert alert) => alertQuoteLine(alert);
 
 void _openChart(BuildContext context, ChartAlert alert) {
+  if (alert.type == AlertType.company) {
+    final stock = AppScope.of(context).instrumentById(alert.instrumentId);
+    if (stock != null) {
+      Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => NewsScreen(stocks: [stock])));
+      return;
+    }
+  }
   Navigator.of(context).push(MaterialPageRoute<void>(
     builder: (_) => _AlertChart(alert: alert),
   ));
 }
 
-/// The app performs scheduled checks only while its UI is active.
+/// The UI timer and the opt-in Android job are active at different times.
 class AlertHost extends StatefulWidget {
   const AlertHost({required this.child, super.key});
   final Widget child;
@@ -74,7 +81,17 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _state?.backgroundChecks != null) {
+      unawaited(_resume());
+      return;
+    }
     _scheduleChecks();
+  }
+
+  Future<void> _resume() async {
+    await _state?.receiveBackgroundChecks();
+    if (mounted) _scheduleChecks();
   }
 
   void _scheduleChecks() {
@@ -106,7 +123,10 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
     unawaited(_state!.refreshPortfolio());
   }
 
-  void _openFromDevice(String alertId) {
+  Future<void> _openFromDevice(String alertId) async {
+    if (_state?.backgroundChecks != null) {
+      await _state!.receiveBackgroundChecks();
+    }
     if (!mounted) return;
     final alert =
         _state!.alertHistory.where((item) => item.id == alertId).firstOrNull;
@@ -118,8 +138,23 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
   }
 
   void _announce(List<ChartAlert> events) {
-    if (!mounted || !_inForeground) return;
+    if (!mounted) return;
     final state = _state!;
+    events = events
+        .where(
+            (e) => !state.alertSettings(e.instrumentId).mutedAt(DateTime.now()))
+        .toList();
+    if (events.isEmpty) return;
+    for (final event in events) {
+      if (state.alertSettings(event.instrumentId).deviceNotifications) {
+        unawaited(state.deviceAlerts.show(
+          alertId: event.id,
+          title: '${event.instrumentName} · ${event.type.label}',
+          body: '${event.message}\n${_quoteLine(event)}\n$_disclaimer',
+        ));
+      }
+    }
+    if (!_inForeground) return;
     final alert = events.first;
     final extra = events.length > 1 ? ' · +${events.length - 1} weitere' : '';
     final messenger = ScaffoldMessenger.of(context);
@@ -137,17 +172,11 @@ class _AlertHostState extends State<AlertHost> with WidgetsBindingObserver {
         child: Text('${alert.instrumentName} · ${alert.type.label}$extra\n'
             '${alert.message}\n${_quoteLine(alert)}\n$_disclaimer'),
       ),
-      action: SnackBarAction(label: 'Chart', onPressed: open),
+      action: SnackBarAction(
+        label: alert.type == AlertType.company ? 'Nachrichten' : 'Chart',
+        onPressed: open,
+      ),
     ));
-    for (final event in events) {
-      if (state.alertSettings(event.instrumentId).deviceNotifications) {
-        unawaited(state.deviceAlerts.show(
-          alertId: event.id,
-          title: '${event.instrumentName} · ${event.type.label}',
-          body: '${event.message}\n${_quoteLine(event)}\n$_disclaimer',
-        ));
-      }
-    }
   }
 
   @override
@@ -378,11 +407,21 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
   late int _points = widget.initial.probabilityPoints;
   late int _minutes = widget.initial.cooldownMinutes;
   late bool _device = widget.initial.deviceNotifications;
+  late bool _background = widget.initial.background;
+  late bool _quiet = widget.initial.quiet;
+  late int _from = widget.initial.quietFrom;
+  late int _until = widget.initial.quietUntil;
+  Iterable<AlertType> get _available => AlertType.values.where((t) =>
+      t != AlertType.company || widget.instrument.assetType == AssetType.stock);
   bool _saving = false;
   String? _error;
 
   Future<void> _save() async {
     if (_saving) return;
+    if (_types.isNotEmpty && _quiet && _from == _until) {
+      setState(() => _error = 'Bitte wähle unterschiedliche Uhrzeiten.');
+      return;
+    }
     final state = AppScope.of(context);
     setState(() {
       _saving = true;
@@ -398,6 +437,10 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
           AlertSettings(
             types: _types,
             deviceNotifications: allowed,
+            background: allowed && _background,
+            quiet: _quiet,
+            quietFrom: _from,
+            quietUntil: _until,
             zoneChangePercent: _zone,
             probabilityPoints: _points,
             cooldownMinutes: _minutes,
@@ -410,9 +453,11 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
         wantsDevice && !allowed
             ? 'Gerätemeldungen sind gesperrt oder nicht verfügbar. '
                 'Die Hinweise erscheinen in der App.'
-            : _types.isEmpty
-                ? 'Chart-Hinweise deaktiviert.'
-                : 'Chart-Hinweise für ${widget.instrument.ticker} gespeichert.',
+            : state.backgroundUnavailable
+                ? 'Android konnte die Hintergrundprüfung nicht einplanen.'
+                : _types.isEmpty
+                    ? 'Chart-Hinweise deaktiviert.'
+                    : 'Chart-Hinweise für ${widget.instrument.ticker} gespeichert.',
       )));
     } on Object {
       if (mounted) {
@@ -471,7 +516,7 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
                           : AppPalette.muted)),
               if (!quality.allowsAlerts) ...[
                 const SizedBox(height: 6),
-                Text('Hinweise pausiert. ${quality.reason}'),
+                Text('Kurshinweise pausiert. ${quality.reason}'),
               ],
               const SizedBox(height: 16),
               const Text(
@@ -487,7 +532,7 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
                 TextButton(
                   onPressed: () => setState(() {
                     if (_types.isEmpty) {
-                      _types.addAll(AlertType.values);
+                      _types.addAll(_available);
                     } else {
                       _types.clear();
                     }
@@ -495,9 +540,13 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
                   child: Text(_types.isEmpty ? 'Alle wählen' : 'Alle abwählen'),
                 ),
               ]),
-              for (final type in AlertType.values)
+              for (final type in _available)
                 CheckboxListTile(
                   key: ValueKey('alert-type-${type.name}'),
+                  subtitle: type == AlertType.company
+                      ? const Text(
+                          'Neue wesentliche Meldungen seit Aktivierung. Die Suche sendet Firmennamen an Google News und Symbole an Yahoo Finance.')
+                      : null,
                   contentPadding: EdgeInsets.zero,
                   value: _types.contains(type),
                   title: Text(type.label),
@@ -557,6 +606,49 @@ class _AlertSettingsScreenState extends State<_AlertSettingsScreen> {
                   value: _device,
                   onChanged: (value) => setState(() => _device = value),
                 ),
+                if (_device)
+                  SwitchListTile(
+                    key: const ValueKey('alert-background'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Auch im Hintergrund prüfen'),
+                    subtitle: const Text(
+                        'Android prüft diesen Wert bei Internetzugang ungefähr alle 15 Minuten oder später. Auch bei geschlossener App können mobile Daten anfallen. Energiesparen und erzwungenes Beenden können Prüfungen verhindern.'),
+                    value: _background,
+                    onChanged: (value) => setState(() => _background = value),
+                  ),
+                SwitchListTile(
+                  key: const ValueKey('alert-quiet'),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Ruhezeit'),
+                  subtitle: const Text(
+                      'In dieser Zeit erscheinen neue Hinweise nur im Verlauf.'),
+                  value: _quiet,
+                  onChanged: (value) => setState(() => _quiet = value),
+                ),
+                if (_quiet)
+                  Row(children: [
+                    for (final start in [true, false])
+                      Expanded(
+                          child: DropdownButton<int>(
+                        isExpanded: true,
+                        value: start ? _from : _until,
+                        items: [
+                          for (var hour = 0; hour < 24; hour++)
+                            DropdownMenuItem(
+                                value: hour,
+                                child: Text(
+                                    '${start ? "Von" : "Bis"} ${hour.toString().padLeft(2, "0")}:00'))
+                        ],
+                        onChanged: (v) => setState(() {
+                          if (start) {
+                            _from = v!;
+                          } else {
+                            _until = v!;
+                          }
+                          _error = null;
+                        }),
+                      )),
+                  ]),
               ],
               const SizedBox(height: 12),
               const Text(_disclaimer,

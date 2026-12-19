@@ -10,7 +10,7 @@ import configure_android_ci
 
 
 class ConfigureAndroidCiTest(unittest.TestCase):
-    def test_installs_chart_alerts_once_without_background_services(self) -> None:
+    def test_installs_chart_alerts_and_protected_job_once(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             main = Path(directory)
             manifest = main / "AndroidManifest.xml"
@@ -37,7 +37,11 @@ class ConfigureAndroidCiTest(unittest.TestCase):
             text = manifest.read_text(encoding="utf-8")
             self.assertEqual(text.count("android.permission.POST_NOTIFICATIONS"), 1)
             self.assertEqual(text.count("android.permission.INTERNET"), 1)
-            self.assertNotIn("<service", text)
+            self.assertEqual(text.count('<service android:name=".QuoteJob"'), 1)
+            self.assertEqual(text.count("android.permission.BIND_JOB_SERVICE"), 1)
+            self.assertEqual(text.count("android.permission.RECEIVE_BOOT_COMPLETED"), 1)
+            self.assertTrue((package / "NewsTranslation.kt").is_file())
+            self.assertTrue((package / "QuoteJob.kt").is_file())
             self.assertIn("class MainActivity : ChartAlertActivity()", activity.read_text())
             source = configure_android_ci.ROOT / "tool/android/ChartAlertActivity.kt"
             self.assertEqual(bridge.read_bytes(), source.read_bytes())
@@ -53,6 +57,7 @@ class ConfigureAndroidCiTest(unittest.TestCase):
                 configure_android_ci.configure_gradle()
                 first = gradle.read_text(encoding="utf-8")
                 self.assertIn(configure_android_ci.DEBUG_SIGNING, first)
+                self.assertEqual(first.count("com.google.mlkit:translate:"), 1)
                 configure_android_ci.configure_gradle()
                 self.assertEqual(first, gradle.read_text(encoding="utf-8"))
                 # Simulate a checkout configured before fixed test signing existed.
